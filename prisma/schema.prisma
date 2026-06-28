@@ -1,0 +1,184 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Business {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  logo      String?
+  apiKey    String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users         User[]
+  services      Service[]
+  staff         Staff[]
+  bookings      Booking[]
+  customers     Customer[]
+  inventory     InventoryItem[]
+  timeSlots     TimeSlot[]
+  attendance    Attendance[]
+}
+
+model User {
+  id          String      @id @default(cuid())
+  email       String
+  password    String
+  name        String
+  role        String      @default("admin")
+  pin         String?
+  permissions Json?
+  businessId  String
+  business    Business    @relation(fields: [businessId], references: [id])
+
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([email, businessId])
+}
+
+model Service {
+  id              String   @id @default(cuid())
+  businessId      String
+  business        Business @relation(fields: [businessId], references: [id])
+  name            String
+  description     String?
+  price           Float
+  durationMinutes Int
+  isActive        Boolean  @default(true)
+  category        String?
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  bookings        Booking[]
+  staffServices   StaffService[]
+}
+
+model Staff {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id])
+  employeeId String
+  name       String
+  role       String?
+  email      String?
+  phone      String?
+  schedule   Json?
+  isActive   Boolean  @default(true)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  bookings      Booking[]
+  staffServices StaffService[]
+  attendance    Attendance[]
+
+  @@unique([businessId, employeeId])
+}
+
+model StaffService {
+  staffId   String
+  staff     Staff   @relation(fields: [staffId], references: [id])
+  serviceId String
+  service   Service @relation(fields: [serviceId], references: [id])
+
+  @@id([staffId, serviceId])
+}
+
+model Booking {
+  id              String   @id @default(cuid())
+  businessId      String
+  business        Business @relation(fields: [businessId], references: [id])
+  customerName    String
+  customerEmail   String?
+  customerPhone   String?
+  serviceId       String
+  service         Service  @relation(fields: [serviceId], references: [id])
+  staffId         String?
+  staff           Staff?   @relation(fields: [staffId], references: [id])
+  appointmentTime DateTime
+  durationMinutes Int?
+  status          String   @default("pending")
+  paymentStatus   String   @default("unpaid")
+  paymentId       String?
+  amount          Float?
+  notes           String?
+  source          String?
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Customer {
+  id          String   @id @default(cuid())
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id])
+  name        String
+  email       String?
+  phone       String?
+  notes       String?
+  totalVisits Int      @default(0)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([email, businessId])
+}
+
+model InventoryItem {
+  id                String   @id @default(cuid())
+  businessId        String
+  business          Business @relation(fields: [businessId], references: [id])
+  name              String
+  description       String?
+  quantity          Int
+  unitPrice         Float?
+  category          String?
+  lowStockThreshold Int      @default(5)
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model Attendance {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id])
+  staffId    String
+  staff      Staff    @relation(fields: [staffId], references: [id])
+  date       DateTime @default(now())
+  checkIn    DateTime
+  checkOut   DateTime?
+  lunchStart DateTime?
+  lunchEnd   DateTime?
+
+  @@index([businessId, staffId, date])
+}
+
+model SuperAdmin {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model TimeSlot {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id])
+  staffId    String
+  date       DateTime
+  startTime  DateTime
+  endTime    DateTime
+  isBooked   Boolean  @default(false)
+
+  @@index([businessId, staffId, date])
+}
