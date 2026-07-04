@@ -75,7 +75,7 @@ export function SuperAdminSidebar() {
           href="/superadmin/login"
           onClick={async (e) => {
             e.preventDefault()
-            document.cookie = "kswms_sa_token=; path=/; max-age=0"
+            await fetch("/api/superadmin/logout", { method: "POST" })
             window.location.href = "/superadmin/login"
           }}
           className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-secondary-text transition-colors hover:bg-sidebar-hover hover:text-primary-text"

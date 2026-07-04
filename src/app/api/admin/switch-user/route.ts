@@ -4,6 +4,9 @@ import { getSession, signToken } from "@/lib/auth"
 
 export async function POST(request: NextRequest) {
   const session = await getSession()
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  }
 
   try {
     const { userId, pin } = await request.json()
@@ -19,12 +22,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "User not found" }, { status: 404 })
     }
 
-    // If there's an active session, verify they're in the same business
-    if (session && session.businessId !== targetUser.businessId) {
+    if (session.businessId !== targetUser.businessId) {
       return NextResponse.json({ error: "User not found in your business" }, { status: 404 })
     }
 
-    // Require PIN for all users
     if (targetUser.pin) {
       if (!pin) {
         return NextResponse.json({ error: "PIN is required" }, { status: 401 })
@@ -39,6 +40,7 @@ export async function POST(request: NextRequest) {
       businessId: targetUser.businessId,
       role: targetUser.role,
       permissions: targetUser.permissions as Record<string, boolean> | null | undefined,
+      userSelected: true,
     })
 
     const response = NextResponse.json({

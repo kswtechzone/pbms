@@ -5,12 +5,14 @@ import { resolveBusinessFromHeaders } from "@/lib/business"
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
 export async function GET(request: NextRequest) {
+  const qParams = request.nextUrl.searchParams
   const lookupId = await resolveBusinessFromHeaders(
-    request.headers.get("X-Business-ID"),
+    request.headers.get("X-Business-ID") || qParams.get("business_id"),
     request.headers.get("X-API-Key"),
+    request.headers.get("host"),
   )
   if (!lookupId) {
-    return NextResponse.json({ error: "Business not found. Provide X-Business-ID or X-API-Key header." }, { status: 404 })
+    return NextResponse.json({ error: "Business not found. Provide X-Business-ID header, X-API-Key header, or business_id query parameter." }, { status: 404 })
   }
 
   const { searchParams } = new URL(request.url)

@@ -19,6 +19,7 @@ export async function resolveBusinessId(idOrSlug: string, apiKey?: string): Prom
 export async function resolveBusinessFromHeaders(
   businessId: string | null,
   apiKey: string | null,
+  hostname?: string | null,
 ): Promise<string | null> {
   if (apiKey) {
     const byKey = await prisma.business.findUnique({ where: { apiKey }, select: { id: true } })
@@ -27,6 +28,26 @@ export async function resolveBusinessFromHeaders(
 
   if (businessId) {
     return resolveBusinessId(businessId, apiKey || undefined)
+  }
+
+  if (hostname) {
+    const hostnameClean = hostname.replace(/^www\./, "").split(":")[0]
+    const byHost = await prisma.business.findFirst({
+      where: {
+        OR: [
+          { slug: hostnameClean },
+          { slug: hostnameClean.replace(/[^a-z0-9]/g, "_") },
+        ],
+      },
+      select: { id: true },
+    })
+    if (byHost) return byHost.id
+  }
+
+  const count = await prisma.business.count()
+  if (count === 1) {
+    const single = await prisma.business.findFirst({ select: { id: true } })
+    return single?.id ?? null
   }
 
   return null

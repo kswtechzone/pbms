@@ -43,6 +43,7 @@ export async function POST(request: NextRequest) {
       businessId: user.businessId,
       role: user.role,
       permissions: userData?.permissions as Record<string, boolean> | null | undefined,
+      userSelected: false,
     })
 
     const response = NextResponse.json({

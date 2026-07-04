@@ -4,14 +4,16 @@ import { verifyToken, verifySuperAdminToken } from "@/lib/auth"
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
 
-  // Business admin protection
   if (pathname.startsWith("/admin") && !pathname.startsWith("/admin/login")) {
     const token = request.cookies.get("kswms_token")?.value
     if (!token) {
       return NextResponse.redirect(new URL("/admin/login", request.url))
     }
     try {
-      verifyToken(token)
+      const payload = verifyToken(token)
+      if (!payload.userSelected && !pathname.startsWith("/admin/select-user")) {
+        return NextResponse.redirect(new URL("/admin/select-user", request.url))
+      }
     } catch {
       return NextResponse.redirect(new URL("/admin/login", request.url))
     }
@@ -21,7 +23,6 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/admin/dashboard", request.url))
   }
 
-  // Superadmin protection
   if (pathname.startsWith("/superadmin") && !pathname.startsWith("/superadmin/login")) {
     const token = request.cookies.get("kswms_sa_token")?.value
     if (!token) {

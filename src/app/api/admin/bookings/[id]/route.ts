@@ -71,6 +71,9 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
+  if (!getPermissions(session.role, session.permissions).canManageBookings) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+  }
 
   const { id } = await params
 

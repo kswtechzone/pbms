@@ -23,6 +23,7 @@ const roleBadge: Record<string, { label: string; color: string }> = {
 const pageTitles: Record<string, string> = {
   "/admin/dashboard": "Dashboard",
   "/admin/services": "Services",
+  "/admin/gallery": "Gallery",
   "/admin/staff": "Staff",
   "/admin/bookings": "Bookings",
   "/admin/pos": "POS",
@@ -89,12 +90,14 @@ export function TopBar() {
     setPinError("")
   }
 
-  function handleSignOutUser() {
+  async function handleSignOutUser() {
     sessionStorage.removeItem("kswms_current_user")
     setCurrentUser(null)
     setPinTarget(null)
     setPinValue("")
     setPinError("")
+    await fetch("/api/admin/logout", { method: "POST" })
+    window.location.href = "/admin/login"
   }
 
   function handleUserClick(user: UserInfo) {
@@ -262,8 +265,10 @@ export function TopBar() {
                         onClick={() => handleUserClick(user)}
                         disabled={switching || isActive}
                         className={cn(
-                          "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs transition-colors hover:bg-sidebar-hover",
-                          isActive && "bg-primary-bg",
+                          "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs transition-all",
+                          isActive
+                            ? "bg-primary-bg cursor-default"
+                            : "hover:bg-sidebar-hover hover:shadow-sm hover:-translate-y-px cursor-pointer",
                         )}
                       >
                         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-bg">

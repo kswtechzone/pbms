@@ -17,6 +17,7 @@ import {
   Building2,
   ClipboardCheck,
   UserCog,
+  Image as ImageIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/admin/theme-provider"
@@ -44,6 +45,7 @@ export function AdminSidebar() {
   const salesItems = [
     ...(perms.canViewAnalytics ? [{ href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard }] : []),
     ...(perms.canManageServices ? [{ href: "/admin/services", label: "Services", icon: Scissors }] : []),
+    ...(perms.canManageServices ? [{ href: "/admin/gallery", label: "Gallery", icon: ImageIcon }] : []),
     ...(perms.canManageBookings ? [{ href: "/admin/bookings", label: "Bookings", icon: Calendar }] : []),
     ...(perms.canAccessPos ? [{ href: "/admin/pos", label: "POS", icon: ShoppingCart }] : []),
   ]
@@ -150,7 +152,7 @@ export function AdminSidebar() {
           onClick={async (e) => {
             e.preventDefault()
             sessionStorage.removeItem("kswms_current_user")
-            await fetch("/api/admin/login", { method: "DELETE" })
+            await fetch("/api/admin/logout", { method: "POST" })
             window.location.href = "/admin/login"
           }}
           className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-secondary-text transition-colors hover:bg-sidebar-hover hover:text-primary-text"

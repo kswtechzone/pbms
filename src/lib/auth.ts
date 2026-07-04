@@ -13,12 +13,12 @@ export function comparePassword(password: string, hash: string): Promise<boolean
 }
 
 // Regular admin token
-export function signToken(payload: { userId: string; businessId: string; role: string; permissions?: Record<string, boolean> | null }) {
+export function signToken(payload: { userId: string; businessId: string; role: string; permissions?: Record<string, boolean> | null; userSelected?: boolean }) {
   return jwt.sign(payload, JWT_SECRET, { expiresIn: "24h" })
 }
 
 export function verifyToken(token: string) {
-  return jwt.verify(token, JWT_SECRET) as { userId: string; businessId: string; role: string; permissions?: Record<string, boolean> | null }
+  return jwt.verify(token, JWT_SECRET) as { userId: string; businessId: string; role: string; permissions?: Record<string, boolean> | null; userSelected?: boolean }
 }
 
 // Superadmin token

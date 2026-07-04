@@ -10,7 +10,7 @@ export async function GET() {
 
   const admin = await prisma.superAdmin.findUnique({
     where: { id: session.id },
-    select: { id: true, name: true, email: true, createdAt: true },
+    select: { id: true, name: true, email: true, createdAt: true, otpEnabled: true },
   })
 
   if (!admin) {

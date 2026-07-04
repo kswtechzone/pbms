@@ -4,15 +4,15 @@ import { resolveBusinessFromHeaders } from "@/lib/business"
 
 export async function POST(request: NextRequest) {
   try {
+    const body = await request.json()
     const lookupId = await resolveBusinessFromHeaders(
-      request.headers.get("X-Business-ID"),
+      request.headers.get("X-Business-ID") || body.business_id,
       request.headers.get("X-API-Key"),
+      request.headers.get("host"),
     )
     if (!lookupId) {
-      return NextResponse.json({ error: "Business not found. Provide X-Business-ID or X-API-Key header." }, { status: 404 })
+      return NextResponse.json({ error: "Business not found. Provide X-Business-ID header, X-API-Key header, or business_id in body." }, { status: 404 })
     }
-
-    const body = await request.json()
     const {
       customerName,
       customerEmail,
