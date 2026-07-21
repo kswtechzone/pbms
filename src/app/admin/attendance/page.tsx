@@ -147,6 +147,11 @@ export default function AttendancePage() {
         lunchStart: data.lunchStart,
         lunchEnd: data.lunchEnd,
       })
+
+      if (isManager) {
+        const updated = await fetchAttendance(dateStr)
+        setAllRecords(updated)
+      }
     } catch {
       setMessage("Failed to process action")
     } finally {
@@ -201,7 +206,11 @@ export default function AttendancePage() {
 
   function getDayStatus(staffId: string, day: Date) {
     const dayStr = toLocalDateStr(day)
-    const rec = allRecords.find((r) => r.staffId === staffId && (r.date || "").split("T")[0] === dayStr)
+    const rec = allRecords.find((r) => {
+      if (r.staffId !== staffId || !r.date) return false
+      const d = new Date(r.date)
+      return toLocalDateStr(d) === dayStr
+    })
     if (!rec) return "absent"
     if (rec.checkOut) return "completed"
     if (rec.lunchStart && !rec.lunchEnd) return "lunch"
@@ -622,7 +631,7 @@ export default function AttendancePage() {
     </>
   )
 
-  if (loadingMgmt && errorMgmt && isManager) {
+  if (!loadingMgmt && errorMgmt && isManager) {
     return (
       <div className="p-8">
         <div className="mb-8 flex items-center justify-between">

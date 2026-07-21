@@ -37,7 +37,7 @@ src/
     utils.ts                  #   cn(), formatCurrency(), formatDate(), etc.
   proxy.ts                    #   Route protection (cookie-based auth)
 prisma/
-  schema.prisma               # Database schema (11 models)
+  schema.prisma               # Database schema (14 models)
   seed.ts                     # Demo seed data
 ```
 
@@ -47,16 +47,22 @@ prisma/
 
 Tenancy is **row-level** — every entity is scoped to a `businessId` foreign key.
 
-| Entity       | Scoping Column |
-|-------------|----------------|
-| User        | `businessId`   |
-| Service     | `businessId`   |
-| Staff       | `businessId`   |
-| Booking     | `businessId`   |
-| Customer    | `businessId`   |
-| InventoryItem | `businessId` |
-| Attendance  | `businessId`   |
-| TimeSlot    | `businessId`   |
+| Entity | Scoping Column |
+|--------|---------------|
+| User | `businessId` |
+| Service | `businessId` |
+| Staff | `businessId` |
+| Booking | `businessId` |
+| Customer | `businessId` |
+| Product / ProductLine | `businessId` |
+| Attendance | `businessId` |
+| TimeSlot | `businessId` |
+| Outlet | `businessId` |
+| Register | `businessId` |
+| RegisterSession | `businessId` |
+| ParkedBill | `businessId` |
+| Coupon | `businessId` |
+| GalleryMedia | `businessId` |
 
 Business resolution depends on the API layer:
 - **Admin APIs** — extracted from the JWT session (`kswms_token` cookie payload)
@@ -97,19 +103,66 @@ Business resolution depends on the API layer:
 
 ## Database Schema (Prisma)
 
-11 models in `prisma/schema.prisma`:
+14 models in `prisma/schema.prisma`:
 
-- **Business** — tenant root entity (name, slug, apiKey)
+- **Business** — tenant root entity (name, slug, apiKey, currency, paymentMethods)
 - **SuperAdmin** — SaaS-level admin (email, password hash)
 - **User** — business-scoped user (email, password, role, optional pin & permissions JSON)
 - **Service** — salon service (name, price, durationMinutes, category)
 - **Staff** — employee (name, role, schedule JSON, isActive)
 - **StaffService** — M2M join: which staff can perform which services
-- **Booking** — appointment (serviceId, staffId, appointmentTime, status, paymentStatus, source)
+- **Booking** — appointment (serviceId, staffId, appointmentTime, status, paymentStatus, source, registerId, registerSessionId)
 - **Customer** — customer profile (name, email, phone, totalVisits)
-- **InventoryItem** — product stock (name, quantity, unitPrice, lowStockThreshold)
+- **ProductLine** — product category/group
+- **Product** — sellable item (name, sku, barcode, costPrice, sellablePrice, quantity, lowStockThreshold)
+- **ProductSale** — POS product sale record (registerId, registerSessionId)
 - **Attendance** — time tracking (checkIn, checkOut, lunchStart, lunchEnd)
 - **TimeSlot** — availability slots (date, startTime, endTime, isBooked)
+- **Coupon** — discount codes (percentage/fixed, usage limits, expiry)
+- **GalleryMedia** — image portfolio entries
+- **Outlet** — business location (name, code, address, phone)
+- **Register** — POS terminal (name, status, outletId, currentSessionId)
+- **RegisterEntry** — cash ledger entries (sale, return, cash_in, cash_out, opening/closing balance)
+- **RegisterSession** — shift lifecycle (openingFloat, closingFloat, expectedCash, actualCash)
+- **ParkedBill** — held invoices (shortCode, status, cartItems JSON, claimedByRegisterId)
+- **OtpCode** — 2FA verification codes
+
+---
+
+## Outlet / Register / Parked Bill Architecture
+
+### Outlets
+Each business can have multiple outlets (locations). Outlets group registers and are the scope for parked bill visibility.
+
+### Registers
+Each register belongs to an outlet. Registers track:
+- **Status**: `idle` | `active` | `offline` | `maintenance`
+- **Current session**: linked to the active `RegisterSession`
+- **Entries**: cash ledger per register
+
+### Register Sessions (Shifts)
+A session opens when a cashier starts a shift and closes when they end it:
+- `openingFloat` — cash in drawer at start
+- `closingFloat` — cash counted at end
+- `expectedCash` / `actualCash` — reconciliation
+- All sales during the shift are linked via `registerSessionId`
+
+### Parked Bills
+Bills can be parked (held) and claimed from any register at the same outlet:
+1. **Park**: `POST /api/admin/bills` → creates `ParkedBill` with `status: "parked"` and a `shortCode` (e.g. `HOLD-402`)
+2. **List parked**: `GET /api/admin/bills/parked?outletId=X` → returns all parked bills for the outlet
+3. **Claim**: `POST /api/admin/bills/claim` → atomic SQL `UPDATE ... WHERE status = 'parked' RETURNING` (race-condition safe)
+4. **Complete**: claimed bill flows through normal POS checkout
+5. **Cancel**: `POST /api/admin/bills/cancel` → sets `status: "cancelled"`
+
+### Real-Time Sync (SSE)
+`GET /api/admin/bills/events` streams Server-Sent Events to all connected clients within a business. Events broadcast:
+- `bill:parked` — new bill parked
+- `bill:claimed` — bill claimed by a register
+- `bill:completed` — bill completed after claim
+- `bill:cancelled` — bill cancelled
+
+The `broadcastToBusiness()` function from `src/app/api/admin/bills/events/route.ts` is imported and called from the park, claim, cancel, and POS checkout routes.
 
 ---
 
@@ -124,9 +177,11 @@ Defined in `src/lib/permissions.ts`. Four roles with granular boolean flags:
 | canManageServices | ✓ | ✓ | ✗ | ✗ |
 | canManageBookings | ✓ | ✓ | ✗ | ✓ |
 | canViewAnalytics | ✓ | ✓ | ✓ | ✗ |
-| canAccessPos | ✓ | ✗ | ✗ | ✓ |
+| canAccessPos | ✓ | ✓ | ✗ | ✓ |
 | canManageUsers | ✓ | ✗ | ✗ | ✗ |
 | canViewAttendance | ✓ | ✓ | ✗ | ✗ |
+| canManageRegisters | ✓ | ✓ | ✗ | ✗ |
+| canManageOutlets | ✓ | ✗ | ✗ | ✗ |
 
 Custom permissions can override via the `permissions` JSON field on a User.
 
@@ -137,9 +192,10 @@ Custom permissions can override via the `permissions` JSON field on a User.
 - **No global state library** — no Redux, Zustand, or Jotai
 - **Local `useState` / `useEffect`** in every page/component
 - **React Context** — only for theme (`ThemeContext` with `{ theme, toggle }`)
-- **sessionStorage** — for persisting the selected user identity (`kswms_current_user`)
+- **sessionStorage** — for persisting selected user identity (`kswms_current_user`) and register selection (`kswms_register_id`)
 - **localStorage** — for theme preference (`kswms_theme`)
 - **Data fetching** — raw `fetch()` calls inside `useEffect` hooks (no React Query / SWR)
+- **Hydration safety** — `useSyncExternalStore` used for reads that differ between server/client (e.g. `sessionStorage`)
 
 ---
 

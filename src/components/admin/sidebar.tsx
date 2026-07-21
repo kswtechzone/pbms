@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import { useEffect, useState } from "react"
 import {
   LayoutDashboard,
   Scissors,
@@ -18,39 +19,113 @@ import {
   ClipboardCheck,
   UserCog,
   Image as ImageIcon,
+  Package,
+  Tag,
+  Receipt,
+  UserRound,
+  TrendingUp,
+  PauseCircle,
+  MonitorSmartphone,
+  Settings,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/admin/theme-provider"
-import { useState } from "react"
 import { getPermissions } from "@/lib/permissions"
+
+const MODULE_MAP: Record<string, { routes: string[]; fundamental: boolean }> = {
+  dashboard: { routes: ["/admin/dashboard"], fundamental: true },
+  services: { routes: ["/admin/services"], fundamental: true },
+  staff: { routes: ["/admin/staff"], fundamental: true },
+  gallery: { routes: ["/admin/gallery"], fundamental: false },
+  bookings: { routes: ["/admin/bookings"], fundamental: false },
+  pos: { routes: ["/admin/pos", "/admin/parked-invoices"], fundamental: true },
+  attendance: { routes: ["/admin/attendance"], fundamental: false },
+  users: { routes: ["/admin/users"], fundamental: false },
+  inventory: { routes: ["/admin/inventory"], fundamental: true },
+  coupons: { routes: ["/admin/coupons"], fundamental: true },
+  sales: { routes: ["/admin/sales", "/admin/registers", "/admin/product-movement"], fundamental: true },
+}
 
 export function AdminSidebar() {
   const pathname = usePathname()
   const { theme, toggle } = useTheme()
+  const [enabledModules, setEnabledModules] = useState<string[] | null>(null)
+
+  useEffect(() => {
+    fetch("/api/admin/business")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.data?.enabledModules) {
+          setEnabledModules(d.data.enabledModules)
+        }
+      })
+      .catch(() => {})
+  }, [])
 
   const perms = getPermissions("admin")
 
-  const [activeTab, setActiveTab] = useState<"business" | "sales">(() => {
-    if (pathname.startsWith("/admin/profile") || pathname.startsWith("/admin/staff") || pathname.startsWith("/admin/attendance")) return "business"
-    return "sales"
+  function isModuleEnabled(href: string): boolean {
+    if (enabledModules === null) return true
+    for (const [key, { routes, fundamental }] of Object.entries(MODULE_MAP)) {
+      if (routes.includes(href)) {
+        return fundamental || enabledModules.includes(key)
+      }
+    }
+    return true
+  }
+
+  const [activeTab, setActiveTab] = useState<"pos" | "sales" | "general" | "profile" | "customers" | "settings">(() => {
+    if (pathname.startsWith("/admin/inventory") || pathname.startsWith("/admin/coupons") || pathname.startsWith("/admin/sales") || pathname.startsWith("/admin/product-movement") || pathname.startsWith("/admin/registers") || pathname.startsWith("/admin/parked-invoices")) return "sales"
+    if (pathname.startsWith("/admin/pos")) return "pos"
+    if (pathname.startsWith("/admin/customers")) return "customers"
+    if (pathname.startsWith("/admin/dashboard") || pathname.startsWith("/admin/services") || pathname.startsWith("/admin/bookings")) return "general"
+    if (pathname.startsWith("/admin/devices")) return "settings"
+    return "pos"
   })
 
-  const businessProfileItems = [
+  const allPosItems = [
+    ...(perms.canAccessPos ? [{ href: "/admin/pos", label: "POS", icon: ShoppingCart }] : []),
+  ]
+
+  const allSalesItems = [
+    ...(perms.canManageBookings ? [{ href: "/admin/sales", label: "Sales History", icon: Receipt }] : []),
+    ...(perms.canAccessPos ? [{ href: "/admin/registers", label: "Register", icon: Store }] : []),
+    ...(perms.canAccessPos ? [{ href: "/admin/parked-invoices", label: "Parked Invoices", icon: PauseCircle }] : []),
+    ...(perms.canManageServices ? [{ href: "/admin/inventory", label: "Inventory", icon: Package }] : []),
+    ...(perms.canManageServices ? [{ href: "/admin/coupons", label: "Coupons", icon: Tag }] : []),
+    ...(perms.canManageBookings ? [{ href: "/admin/product-movement", label: "Product Movement", icon: TrendingUp }] : []),
+  ]
+
+  const allGeneralItems = [
+    ...(perms.canViewAnalytics ? [{ href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard }] : []),
+    ...(perms.canManageServices ? [{ href: "/admin/services", label: "Services", icon: Scissors }] : []),
+    ...(perms.canManageBookings ? [{ href: "/admin/bookings", label: "Bookings", icon: Calendar }] : []),
+  ]
+
+  const allProfileItems = [
     ...(perms.canManageBusiness ? [{ href: "/admin/profile", label: "Profile", icon: User }] : []),
     ...(perms.canManageStaff ? [{ href: "/admin/staff", label: "Staff", icon: Users }] : []),
     ...(perms.canViewAttendance ? [{ href: "/admin/attendance", label: "Attendance", icon: ClipboardCheck }] : []),
     ...(perms.canManageUsers ? [{ href: "/admin/users", label: "Users", icon: UserCog }] : []),
-  ]
-
-  const salesItems = [
-    ...(perms.canViewAnalytics ? [{ href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard }] : []),
-    ...(perms.canManageServices ? [{ href: "/admin/services", label: "Services", icon: Scissors }] : []),
     ...(perms.canManageServices ? [{ href: "/admin/gallery", label: "Gallery", icon: ImageIcon }] : []),
-    ...(perms.canManageBookings ? [{ href: "/admin/bookings", label: "Bookings", icon: Calendar }] : []),
-    ...(perms.canAccessPos ? [{ href: "/admin/pos", label: "POS", icon: ShoppingCart }] : []),
   ]
 
-  const currentItems = activeTab === "business" ? businessProfileItems : salesItems
+  const allCustomerItems = [
+    ...(perms.canManageBookings ? [{ href: "/admin/customers", label: "Customers", icon: UserRound }] : []),
+  ]
+
+  const allSettingsItems = [
+    ...(perms.canManageUsers ? [{ href: "/admin/devices", label: "Devices", icon: MonitorSmartphone }] : []),
+  ]
+
+  const posItems = allPosItems.filter((item) => isModuleEnabled(item.href))
+  const salesItems = allSalesItems.filter((item) => isModuleEnabled(item.href))
+  const generalItems = allGeneralItems.filter((item) => isModuleEnabled(item.href))
+  const profileItems = allProfileItems.filter((item) => isModuleEnabled(item.href))
+  const customerItems = allCustomerItems.filter((item) => isModuleEnabled(item.href))
+  const settingsItems = allSettingsItems.filter((item) => isModuleEnabled(item.href))
+
+  const currentItems = activeTab === "pos" ? posItems : activeTab === "sales" ? salesItems : activeTab === "general" ? generalItems : activeTab === "profile" ? profileItems : activeTab === "settings" ? settingsItems : customerItems
 
   return (
     <aside className="fixed left-0 top-0 z-40 flex h-screen w-64 flex-col border-r border-border bg-sidebar">
@@ -65,19 +140,19 @@ export function AdminSidebar() {
       <div className="flex flex-1">
         <div className="flex w-14 shrink-0 flex-col items-center gap-1 border-r border-border py-3">
           <button
-            onClick={() => setActiveTab("business")}
+            onClick={() => setActiveTab("pos")}
             className={cn(
               "relative flex items-center justify-center rounded-lg p-2.5 transition-all",
-              activeTab === "business"
+              activeTab === "pos"
                 ? "bg-primary-bg text-primary"
                 : "text-secondary-text hover:bg-sidebar-hover hover:text-primary-text",
             )}
-            title="Business Profile"
+            title="POS"
           >
-            {activeTab === "business" && (
+            {activeTab === "pos" && (
               <span className="absolute -left-1.5 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-primary" />
             )}
-            <Building2 className="h-5 w-5" />
+            <ShoppingCart className="h-5 w-5" />
           </button>
           <button
             onClick={() => setActiveTab("sales")}
@@ -92,14 +167,74 @@ export function AdminSidebar() {
             {activeTab === "sales" && (
               <span className="absolute -left-1.5 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-primary" />
             )}
+            <Receipt className="h-5 w-5" />
+          </button>
+          <button
+            onClick={() => setActiveTab("general")}
+            className={cn(
+              "relative flex items-center justify-center rounded-lg p-2.5 transition-all",
+              activeTab === "general"
+                ? "bg-primary-bg text-primary"
+                : "text-secondary-text hover:bg-sidebar-hover hover:text-primary-text",
+            )}
+            title="General"
+          >
+            {activeTab === "general" && (
+              <span className="absolute -left-1.5 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-primary" />
+            )}
             <BarChart3 className="h-5 w-5" />
+          </button>
+          <button
+            onClick={() => setActiveTab("profile")}
+            className={cn(
+              "relative flex items-center justify-center rounded-lg p-2.5 transition-all",
+              activeTab === "profile"
+                ? "bg-primary-bg text-primary"
+                : "text-secondary-text hover:bg-sidebar-hover hover:text-primary-text",
+            )}
+            title="Profile"
+          >
+            {activeTab === "profile" && (
+              <span className="absolute -left-1.5 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-primary" />
+            )}
+            <Building2 className="h-5 w-5" />
+          </button>
+          <button
+            onClick={() => setActiveTab("customers")}
+            className={cn(
+              "relative flex items-center justify-center rounded-lg p-2.5 transition-all",
+              activeTab === "customers"
+                ? "bg-primary-bg text-primary"
+                : "text-secondary-text hover:bg-sidebar-hover hover:text-primary-text",
+            )}
+            title="Customers"
+          >
+            {activeTab === "customers" && (
+              <span className="absolute -left-1.5 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-primary" />
+            )}
+            <UserRound className="h-5 w-5" />
+          </button>
+          <button
+            onClick={() => setActiveTab("settings")}
+            className={cn(
+              "relative flex items-center justify-center rounded-lg p-2.5 transition-all",
+              activeTab === "settings"
+                ? "bg-primary-bg text-primary"
+                : "text-secondary-text hover:bg-sidebar-hover hover:text-primary-text",
+            )}
+            title="Settings"
+          >
+            {activeTab === "settings" && (
+              <span className="absolute -left-1.5 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-primary" />
+            )}
+            <Settings className="h-5 w-5" />
           </button>
         </div>
 
         <div className="flex flex-1 flex-col">
           <div className="px-3 py-3">
             <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-muted-text">
-              {activeTab === "business" ? "Business Profile" : "Sales"}
+              {activeTab === "pos" ? "POS" : activeTab === "sales" ? "Sales" : activeTab === "general" ? "General" : activeTab === "profile" ? "Profile" : activeTab === "settings" ? "Settings" : "Customers"}
             </p>
           </div>
 
@@ -130,8 +265,6 @@ export function AdminSidebar() {
               )
             })}
           </nav>
-
-
         </div>
       </div>
 

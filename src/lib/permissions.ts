@@ -9,6 +9,8 @@ export interface Permission {
   canAccessPos: boolean
   canManageUsers: boolean
   canViewAttendance: boolean
+  canManageRegisters: boolean
+  canManageOutlets: boolean
 }
 
 const permissions: Record<Role, Permission> = {
@@ -21,6 +23,8 @@ const permissions: Record<Role, Permission> = {
     canAccessPos: true,
     canManageUsers: true,
     canViewAttendance: true,
+    canManageRegisters: true,
+    canManageOutlets: true,
   },
   manager: {
     canManageBusiness: false,
@@ -28,9 +32,11 @@ const permissions: Record<Role, Permission> = {
     canManageServices: true,
     canManageBookings: true,
     canViewAnalytics: true,
-    canAccessPos: false,
+    canAccessPos: true,
     canManageUsers: false,
     canViewAttendance: true,
+    canManageRegisters: true,
+    canManageOutlets: false,
   },
   analytics: {
     canManageBusiness: false,
@@ -41,6 +47,8 @@ const permissions: Record<Role, Permission> = {
     canAccessPos: false,
     canManageUsers: false,
     canViewAttendance: false,
+    canManageRegisters: false,
+    canManageOutlets: false,
   },
   cashier: {
     canManageBusiness: false,
@@ -51,6 +59,8 @@ const permissions: Record<Role, Permission> = {
     canAccessPos: true,
     canManageUsers: false,
     canViewAttendance: false,
+    canManageRegisters: false,
+    canManageOutlets: false,
   },
 }
 

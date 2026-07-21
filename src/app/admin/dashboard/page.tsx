@@ -30,15 +30,21 @@ export default function DashboardPage() {
   useEffect(() => {
     async function fetchData() {
       try {
-        const [bookingsRes, servicesRes, staffRes] = await Promise.all([
+        const [bookingsRes, servicesRes, staffRes, productsRes, productSalesRes, couponsRes] = await Promise.all([
           fetch("/api/admin/bookings"),
           fetch("/api/admin/services"),
           fetch("/api/admin/staff"),
+          fetch("/api/admin/inventory"),
+          fetch("/api/admin/pos/product-sales"),
+          fetch("/api/admin/coupons"),
         ])
 
         const bookings = (await bookingsRes.json()).data || []
         const services = (await servicesRes.json()).data || []
         const staff = (await staffRes.json()).data || []
+        const products = (await productsRes.json()).data || []
+        const productSales = (await productSalesRes.json()).data || []
+        const coupons = (await couponsRes.json()).data || []
 
         const now = new Date()
         const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
@@ -49,7 +55,7 @@ export default function DashboardPage() {
           return d >= todayStart && d < todayEnd
         })
 
-        const revenueToday = todayBookings
+        const serviceRevenueToday = todayBookings
           .filter((b: { paymentStatus: string }) => b.paymentStatus === "paid")
           .reduce((sum: number, b: { amount: number }) => sum + (b.amount || 0), 0)
 
@@ -59,17 +65,37 @@ export default function DashboardPage() {
           return d >= monthStart
         })
 
-        const revenueMonth = monthBookings
+        const serviceRevenueMonth = monthBookings
           .filter((b: { paymentStatus: string }) => b.paymentStatus === "paid")
           .reduce((sum: number, b: { amount: number }) => sum + (b.amount || 0), 0)
 
+        const todaySales = productSales.filter((s: { createdAt: string }) => {
+          const d = new Date(s.createdAt)
+          return d >= todayStart && d < todayEnd
+        })
+
+        const productRevenueToday = todaySales
+          .filter((s: { paymentStatus: string }) => s.paymentStatus === "paid")
+          .reduce((sum: number, s: { totalPrice: number }) => sum + (s.totalPrice || 0), 0)
+
+        const monthSales = productSales.filter((s: { createdAt: string }) => {
+          const d = new Date(s.createdAt)
+          return d >= monthStart
+        })
+
+        const productRevenueMonth = monthSales
+          .filter((s: { paymentStatus: string }) => s.paymentStatus === "paid")
+          .reduce((sum: number, s: { totalPrice: number }) => sum + (s.totalPrice || 0), 0)
+
+        const lowStockProducts = products.filter((p: { quantity: number; lowStockThreshold: number }) => p.quantity <= p.lowStockThreshold)
+
         setStats({
-          totalBookings: bookings.length,
-          todayBookings: todayBookings.length,
+          totalBookings: bookings.length + productSales.length,
+          todayBookings: todayBookings.length + todaySales.length,
           totalStaff: staff.length,
           totalServices: services.length,
-          revenueToday,
-          revenueMonth,
+          revenueToday: serviceRevenueToday + productRevenueToday,
+          revenueMonth: serviceRevenueMonth + productRevenueMonth,
           revenueChange: 12.5,
           bookingsChange: -3.2,
         })

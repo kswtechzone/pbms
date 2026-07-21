@@ -2,12 +2,26 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { getSession } from "@/lib/auth"
 import { getPermissions } from "@/lib/permissions"
+import crypto from "crypto"
+import { broadcastToBusiness } from "@/app/api/admin/bills/events/route"
+
+interface CartServiceItem {
+  type: "service"
+  serviceId: string
+  staffId?: string | null
+  amount: number
+}
+
+interface CartProductItem {
+  type: "product"
+  productId: string
+  quantity: number
+  unitPrice: number
+}
 
 export async function POST(request: NextRequest) {
   const session = await getSession()
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   if (!getPermissions(session.role, session.permissions).canAccessPos) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }
@@ -18,68 +32,185 @@ export async function POST(request: NextRequest) {
       customerName,
       customerEmail,
       customerPhone,
-      serviceId,
-      staffId,
       paymentMethod,
-      amount,
       appointmentTime,
+      couponCode,
+      discountAmount: clientDiscount,
+      items,
+      registerId,
+      registerName,
+      parkedBillId,
     } = body
 
-    if (!customerName || !serviceId || !amount) {
-      return NextResponse.json(
-        { error: "Customer name, service, and amount are required" },
-        { status: 400 },
-      )
+    if (!customerName || !items || items.length === 0) {
+      return NextResponse.json({ error: "Customer name and at least one item are required" }, { status: 400 })
     }
 
-    const service = await prisma.service.findFirst({
-      where: { id: serviceId, businessId: session.businessId },
-    })
-    if (!service) {
-      return NextResponse.json({ error: "Service not found" }, { status: 404 })
+    const serviceItems = items.filter((i: CartServiceItem | CartProductItem) => i.type === "service") as CartServiceItem[]
+    const productItems = items.filter((i: CartServiceItem | CartProductItem) => i.type === "product") as CartProductItem[]
+
+    let totalSubtotal = 0
+    for (const item of serviceItems) {
+      totalSubtotal += item.amount
+    }
+    for (const item of productItems) {
+      totalSubtotal += item.unitPrice * item.quantity
     }
 
-    const booking = await prisma.booking.create({
-      data: {
-        businessId: session.businessId,
-        customerName,
-        customerEmail,
-        customerPhone,
-        serviceId,
-        staffId: staffId || null,
-        appointmentTime: body.appointmentTime ? new Date(body.appointmentTime) : new Date(),
-        durationMinutes: service.durationMinutes,
-        amount: parseFloat(amount),
-        status: "completed",
-        paymentStatus: "paid",
-        notes: `POS sale - ${paymentMethod || "cash"}`,
-        source: "pos",
-      },
-      include: {
-        service: { select: { id: true, name: true, price: true } },
-        staff: { select: { id: true, name: true } },
-      },
-    })
+    let discountAmount = 0
+    if (couponCode) {
+      discountAmount = clientDiscount || 0
+    }
 
-    await prisma.customer.upsert({
-      where: {
-        email_businessId: {
-          email: customerEmail || customerName,
-          businessId: session.businessId,
+    // Resolve register and session
+    let resolvedRegisterId: string | null = registerId || null
+    let resolvedSessionId: string | null = null
+    let resolvedRegisterName: string | null = registerName || null
+
+    if (resolvedRegisterId) {
+      const reg = await prisma.register.findUnique({
+        where: { id: resolvedRegisterId },
+        select: { id: true, name: true },
+      })
+      if (reg) {
+        if (!resolvedRegisterName) resolvedRegisterName = reg.name
+        const openSession = await prisma.registerSession.findFirst({
+          where: { registerId: resolvedRegisterId, status: "open" },
+          select: { id: true },
+        })
+        resolvedSessionId = openSession?.id || null
+      }
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const posSessionId = crypto.randomUUID()
+      const bookings = []
+      for (const item of serviceItems) {
+        const service = await tx.service.findFirst({
+          where: { id: item.serviceId, businessId: session.businessId },
+        })
+        if (!service) continue
+
+        const booking = await tx.booking.create({
+          data: {
+            businessId: session.businessId,
+            customerName,
+            customerEmail: customerEmail || null,
+            customerPhone: customerPhone || null,
+            serviceId: item.serviceId,
+            staffId: item.staffId || null,
+            appointmentTime: appointmentTime ? new Date(appointmentTime) : new Date(),
+            durationMinutes: service.durationMinutes,
+            amount: item.amount,
+            discountAmount: 0,
+            couponCode: couponCode || null,
+            status: "completed",
+            paymentStatus: "paid",
+            notes: `POS sale - ${paymentMethod || "cash"}`,
+            source: "pos",
+            posSessionId,
+            registerId: resolvedRegisterId || null,
+            registerName: resolvedRegisterName || null,
+            registerSessionId: resolvedSessionId || null,
+          },
+        })
+        bookings.push(booking)
+      }
+
+      const productSales = []
+      for (const item of productItems) {
+        const product = await tx.product.findFirst({
+          where: { id: item.productId, businessId: session.businessId },
+        })
+        if (!product) continue
+        if (product.quantity < item.quantity) continue
+
+        await tx.product.update({
+          where: { id: item.productId },
+          data: { quantity: { decrement: item.quantity } },
+        })
+
+        const totalPrice = item.unitPrice * item.quantity
+
+        const sale = await tx.productSale.create({
+          data: {
+            businessId: session.businessId,
+            productId: item.productId,
+            customerName,
+            customerEmail: customerEmail || null,
+            customerPhone: customerPhone || null,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            totalPrice,
+            discountAmount: 0,
+            couponCode: couponCode || null,
+            paymentMethod: paymentMethod || null,
+            paymentStatus: "paid",
+            notes: `POS sale - ${paymentMethod || "cash"}`,
+            posSessionId,
+            registerId: resolvedRegisterId || null,
+            registerName: resolvedRegisterName || null,
+            registerSessionId: resolvedSessionId || null,
+          },
+        })
+        productSales.push(sale)
+      }
+
+      if (couponCode && discountAmount > 0) {
+        await tx.coupon.updateMany({
+          where: { businessId: session.businessId, code: couponCode.toUpperCase() },
+          data: { usedCount: { increment: 1 } },
+        })
+      }
+
+      await tx.customer.upsert({
+        where: {
+          email_businessId: {
+            email: customerEmail || customerName,
+            businessId: session.businessId,
+          },
         },
-      },
-      update: { totalVisits: { increment: 1 } },
-      create: {
-        businessId: session.businessId,
-        name: customerName,
-        email: customerEmail || null,
-        phone: customerPhone || null,
-        totalVisits: 1,
-      },
+        update: { totalVisits: { increment: 1 } },
+        create: {
+          businessId: session.businessId,
+          name: customerName,
+          email: customerEmail || null,
+          phone: customerPhone || null,
+          totalVisits: 1,
+        },
+      })
+
+      // If completing a parked bill, mark it as completed
+      if (parkedBillId) {
+        await tx.parkedBill.update({
+          where: { id: parkedBillId },
+          data: {
+            status: "completed",
+            updatedAt: new Date(),
+          },
+        })
+      }
+
+      return { bookings, productSales, posSessionId }
     })
 
-    return NextResponse.json({ data: booking }, { status: 201 })
+    // Broadcast real-time events
+    broadcastToBusiness(session.businessId, "sale:completed", {
+      registerId: resolvedRegisterId,
+      posSessionId: result.posSessionId,
+      itemCount: items.length,
+      total: totalSubtotal - discountAmount,
+    })
+
+    if (parkedBillId) {
+      broadcastToBusiness(session.businessId, "bill:completed", {
+        billId: parkedBillId,
+        registerId: resolvedRegisterId,
+      })
+    }
+
+    return NextResponse.json({ data: result }, { status: 201 })
   } catch {
-    return NextResponse.json({ error: "Failed to process POS sale" }, { status: 500 })
+    return NextResponse.json({ error: "Failed to process sale" }, { status: 500 })
   }
 }

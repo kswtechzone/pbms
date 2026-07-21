@@ -11,7 +11,26 @@ export async function GET() {
 
   const business = await prisma.business.findUnique({
     where: { id: session.businessId },
-    select: { id: true, name: true, slug: true, logo: true },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      logo: true,
+      enabledModules: true,
+      phone: true,
+      email: true,
+      address: true,
+      city: true,
+      state: true,
+      country: true,
+      postalCode: true,
+      website: true,
+      tagline: true,
+      gstNumber: true,
+      currency: true,
+      primaryColor: true,
+      paymentMethods: true,
+    },
   })
 
   return NextResponse.json({ data: business })
@@ -28,7 +47,11 @@ export async function PUT(request: NextRequest) {
 
   try {
     const body = await request.json()
-    const { name, slug, logo } = body
+    const {
+      name, slug, logo,
+      phone, email, address, city, state, country, postalCode,
+      website, tagline, gstNumber, currency, primaryColor, paymentMethods,
+    } = body
 
     const business = await prisma.business.update({
       where: { id: session.businessId },
@@ -36,6 +59,19 @@ export async function PUT(request: NextRequest) {
         ...(name !== undefined && { name }),
         ...(slug !== undefined && { slug }),
         ...(logo !== undefined && { logo }),
+        ...(phone !== undefined && { phone: phone || null }),
+        ...(email !== undefined && { email: email || null }),
+        ...(address !== undefined && { address: address || null }),
+        ...(city !== undefined && { city: city || null }),
+        ...(state !== undefined && { state: state || null }),
+        ...(country !== undefined && { country: country || null }),
+        ...(postalCode !== undefined && { postalCode: postalCode || null }),
+        ...(website !== undefined && { website: website || null }),
+        ...(tagline !== undefined && { tagline: tagline || null }),
+        ...(gstNumber !== undefined && { gstNumber: gstNumber || null }),
+        ...(currency !== undefined && { currency: currency || "USD" }),
+        ...(primaryColor !== undefined && { primaryColor: primaryColor || "#6366f1" }),
+        ...(paymentMethods !== undefined && { paymentMethods }),
       },
     })
 

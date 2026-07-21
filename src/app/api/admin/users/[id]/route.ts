@@ -15,7 +15,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
   try {
     const body = await request.json()
-    const { name, email, role, pin } = body
+    const { name, email, role, pin, staffId } = body
 
     const user = await prisma.user.findFirst({
       where: { id, businessId: session.businessId },
@@ -31,8 +31,16 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         ...(email !== undefined && { email }),
         ...(role !== undefined && { role }),
         ...(pin !== undefined && { pin: pin || null }),
+        ...(staffId !== undefined && { staffId: staffId || null }),
       },
-      select: { id: true, name: true, email: true, role: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        staffId: true,
+        staff: { select: { id: true, employeeId: true, name: true, role: true } },
+      },
     })
 
     return NextResponse.json({ data: updated })

@@ -112,14 +112,32 @@ sudo -u postgres createdb kswms -O kswms
 ### 5.2 Push Schema & Seed
 
 ```bash
-# Push the Prisma schema to your database
+# Generate Prisma client
+npx prisma generate
+
+# Push the Prisma schema to your database (creates/updates tables)
 npx prisma db push
 
-# Seed with initial data (SuperAdmin, sample business, etc.)
+# Seed with initial data (SuperAdmin, sample business, outlets, registers, staff, services)
 npm run prisma:seed
 ```
 
-> ⚠️ The seed script drops all existing data before seeding. Run only on fresh databases.
+> ⚠️ The seed script uses upserts — safe to run multiple times. Existing data with matching unique keys will be updated, not duplicated.
+
+### 5.3 SSE (Real-Time Parked Bills)
+
+The parked bills system uses Server-Sent Events for real-time sync across registers. No additional configuration is needed — SSE endpoints are standard Next.js API routes. Ensure your reverse proxy (nginx) does not buffer SSE responses:
+
+```nginx
+location /api/admin/bills/events {
+    proxy_pass http://127.0.0.1:3003;
+    proxy_buffering off;
+    proxy_cache off;
+    proxy_http_version 1.1;
+    proxy_set_header Connection '';
+    chunked_transfer_encoding off;
+}
+```
 
 ---
 
@@ -201,7 +219,7 @@ Create `/etc/nginx/sites-available/kswms`:
 ```nginx
 server {
     listen 80;
-    server_name your-domain.com;
+    server_name kswms.cloud www.kswms.cloud;
 
     # Redirect www to non-www (optional)
     # return 301 https://$server_name$request_uri;
@@ -240,7 +258,7 @@ sudo nginx -t && sudo systemctl reload nginx
 sudo apt install -y certbot python3-certbot-nginx
 
 # Obtain and install certificate (modifies nginx config)
-sudo certbot --nginx -d your-domain.com -d www.your-domain.com
+sudo certbot --nginx -d kswms.cloud -d www.kswms.cloud
 
 # Verify auto-renewal
 sudo certbot renew --dry-run

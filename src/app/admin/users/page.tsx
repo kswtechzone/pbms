@@ -2,10 +2,17 @@
 
 import { useEffect, useState, type FormEvent } from "react"
 import {
-  Users, Plus, Shield, X, Check, Pencil, Settings2, AlertTriangle,
+  Users, Plus, Shield, X, Check, Pencil, Settings2, AlertTriangle, UserCheck,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { getPermissions } from "@/lib/permissions"
+
+interface StaffInfo {
+  id: string
+  employeeId: string
+  name: string
+  role: string | null
+}
 
 interface TeamUser {
   id: string
@@ -13,10 +20,17 @@ interface TeamUser {
   email: string
   role: string
   permissions: Record<string, boolean> | null
+  staffId: string | null
+  staff: StaffInfo | null
 }
 
 interface PermissionMap {
   [key: string]: boolean
+}
+
+interface ServiceOption {
+  id: string
+  name: string
 }
 
 const roleBadge: Record<string, { label: string; color: string }> = {
@@ -50,6 +64,7 @@ export default function UsersPage() {
   const [loading, setLoading] = useState(true)
   const [currentUserRole, setCurrentUserRole] = useState<string>("")
   const [error, setError] = useState("")
+  const [services, setServices] = useState<ServiceOption[]>([])
 
   // Add user form
   const [showAddUser, setShowAddUser] = useState(false)
@@ -58,6 +73,10 @@ export default function UsersPage() {
   const [newUserPassword, setNewUserPassword] = useState("")
   const [newUserRole, setNewUserRole] = useState("manager")
   const [newUserPin, setNewUserPin] = useState("")
+  const [newUserIsStaff, setNewUserIsStaff] = useState(false)
+  const [newUserStaffRole, setNewUserStaffRole] = useState("")
+  const [newUserStaffPhone, setNewUserStaffPhone] = useState("")
+  const [newUserStaffServices, setNewUserStaffServices] = useState<string[]>([])
   const [creatingUser, setCreatingUser] = useState(false)
   const [createError, setCreateError] = useState("")
 
@@ -67,6 +86,7 @@ export default function UsersPage() {
   const [editEmail, setEditEmail] = useState("")
   const [editRole, setEditRole] = useState("")
   const [editPin, setEditPin] = useState("")
+  const [editStaffId, setEditStaffId] = useState<string | null>(null)
   const [savingEdit, setSavingEdit] = useState(false)
   const [editError, setEditError] = useState("")
 
@@ -98,7 +118,15 @@ export default function UsersPage() {
     }
   }
 
-  useEffect(() => { fetchUsers() }, [])
+  async function fetchServices() {
+    try {
+      const res = await fetch("/api/admin/services")
+      const json = await res.json()
+      setServices((json.data || []).filter((s: { isActive: boolean }) => s.isActive))
+    } catch {}
+  }
+
+  useEffect(() => { fetchUsers(); fetchServices() }, [])
 
   // Create user
   async function handleCreateUser(e: FormEvent) {
@@ -109,7 +137,17 @@ export default function UsersPage() {
       const res = await fetch("/api/admin/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newUserName, email: newUserEmail, password: newUserPassword, role: newUserRole, pin: newUserPin }),
+        body: JSON.stringify({
+          name: newUserName,
+          email: newUserEmail,
+          password: newUserPassword,
+          role: newUserRole,
+          pin: newUserPin || undefined,
+          isStaff: newUserIsStaff,
+          staffRole: newUserIsStaff ? newUserStaffRole || undefined : undefined,
+          staffPhone: newUserIsStaff ? newUserStaffPhone || undefined : undefined,
+          serviceIds: newUserIsStaff && newUserStaffServices.length > 0 ? newUserStaffServices : undefined,
+        }),
       })
       const json = await res.json()
       if (!res.ok) {
@@ -122,6 +160,10 @@ export default function UsersPage() {
       setNewUserPassword("")
       setNewUserRole("manager")
       setNewUserPin("")
+      setNewUserIsStaff(false)
+      setNewUserStaffRole("")
+      setNewUserStaffPhone("")
+      setNewUserStaffServices([])
       setShowAddUser(false)
     } catch {
       setCreateError("Something went wrong")
@@ -137,6 +179,7 @@ export default function UsersPage() {
     setEditEmail(user.email)
     setEditRole(user.role)
     setEditPin("")
+    setEditStaffId(user.staffId)
     setEditError("")
   }
 
@@ -149,7 +192,13 @@ export default function UsersPage() {
       const res = await fetch(`/api/admin/users/${editingUser.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: editName, email: editEmail, role: editRole, pin: editPin || undefined }),
+        body: JSON.stringify({
+          name: editName,
+          email: editEmail,
+          role: editRole,
+          pin: editPin || undefined,
+          staffId: editStaffId,
+        }),
       })
       const json = await res.json()
       if (!res.ok) {
@@ -310,6 +359,69 @@ export default function UsersPage() {
               </select>
             </div>
           </div>
+
+          <div className="mt-4 border-t border-border pt-4">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={newUserIsStaff}
+                onChange={(e) => setNewUserIsStaff(e.target.checked)}
+                className="rounded border-border"
+              />
+              <UserCheck className="h-4 w-4 text-primary" />
+              <span className="text-sm font-medium text-primary-text">Also create as Staff (service provider)</span>
+            </label>
+            {newUserIsStaff && (
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-secondary-text mb-1">Staff Role / Title</label>
+                  <input
+                    value={newUserStaffRole}
+                    onChange={(e) => setNewUserStaffRole(e.target.value)}
+                    placeholder="e.g. Stylist, Esthetician"
+                    className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-primary-text focus:border-primary focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-secondary-text mb-1">Phone</label>
+                  <input
+                    value={newUserStaffPhone}
+                    onChange={(e) => setNewUserStaffPhone(e.target.value)}
+                    placeholder="Optional"
+                    className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-primary-text focus:border-primary focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-secondary-text mb-1">Services</label>
+                  <div className="flex flex-wrap gap-2">
+                    {services.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => {
+                          setNewUserStaffServices((prev) =>
+                            prev.includes(s.id) ? prev.filter((id) => id !== s.id) : [...prev, s.id],
+                          )
+                        }}
+                        className={cn(
+                          "rounded-lg border px-3 py-1.5 text-xs font-medium transition-all",
+                          newUserStaffServices.includes(s.id)
+                            ? "border-primary bg-primary-bg text-primary"
+                            : "border-border text-secondary-text hover:bg-card-hover",
+                        )}
+                      >
+                        {s.name}
+                      </button>
+                    ))}
+                    {services.length === 0 && (
+                      <p className="text-xs text-muted-text">No services available</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
           {createError && <p className="mt-3 text-xs text-danger">{createError}</p>}
           <div className="mt-4 flex items-center gap-2">
             <button
@@ -342,6 +454,11 @@ export default function UsersPage() {
                     <span className={cn("rounded px-2 py-0.5 text-[10px] font-medium uppercase", badge.color)}>
                       {badge.label}
                     </span>
+                    {u.staff && (
+                      <span className="rounded bg-info/10 px-2 py-0.5 text-[10px] font-medium text-info">
+                        {u.staff.employeeId} · {u.staff.role || "Staff"}
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-secondary-text">{u.email}</p>
                 </div>
@@ -428,6 +545,20 @@ export default function UsersPage() {
                   placeholder="4-6 digit PIN"
                   className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-primary-text focus:border-primary focus:outline-none"
                 />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-secondary-text mb-1">Staff Link</label>
+                {editingUser.staff ? (
+                  <div className="flex items-center gap-2 rounded-lg border border-success/30 bg-success/5 px-3 py-2">
+                    <UserCheck className="h-4 w-4 text-success" />
+                    <span className="text-sm text-primary-text">
+                      {editingUser.staff.employeeId} — {editingUser.staff.name}
+                      {editingUser.staff.role && <span className="text-secondary-text"> ({editingUser.staff.role})</span>}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-text">Not linked to a staff record</p>
+                )}
               </div>
               {editError && <p className="text-xs text-danger">{editError}</p>}
               <div className="flex items-center gap-2 justify-end">

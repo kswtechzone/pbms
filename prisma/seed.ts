@@ -1,3 +1,4 @@
+import "dotenv/config"
 import { PrismaClient } from "@prisma/client"
 import { PrismaPg } from "@prisma/adapter-pg"
 import bcrypt from "bcryptjs"
@@ -18,6 +19,7 @@ async function main() {
       name: "Prisan Beauty",
       slug: "prisan_beauty_001",
       apiKey: generateApiKey(),
+      currency: "USD",
     },
   })
 
@@ -32,6 +34,53 @@ async function main() {
       name: "Admin",
       role: "admin",
       businessId: business.id,
+    },
+  })
+
+  const managerPassword = await bcrypt.hash("manager123", 12)
+  await prisma.user.upsert({
+    where: { email_businessId: { email: "manager@prisan.com", businessId: business.id } },
+    update: {},
+    create: {
+      email: "manager@prisan.com",
+      password: managerPassword,
+      name: "Manager",
+      role: "manager",
+      businessId: business.id,
+    },
+  })
+
+  const cashierPassword = await bcrypt.hash("cashier123", 12)
+  await prisma.user.upsert({
+    where: { email_businessId: { email: "cashier@prisan.com", businessId: business.id } },
+    update: {},
+    create: {
+      email: "cashier@prisan.com",
+      password: cashierPassword,
+      name: "Cashier",
+      role: "cashier",
+      businessId: business.id,
+    },
+  })
+
+  const outlet = await prisma.outlet.upsert({
+    where: { businessId_code: { businessId: business.id, code: "MAIN" } },
+    update: {},
+    create: {
+      businessId: business.id,
+      name: "Main Branch",
+      code: "MAIN",
+      address: "123 Main Street",
+      phone: "+1-555-0100",
+    },
+  })
+
+  const register = await prisma.register.upsert({
+    where: { businessId_name: { businessId: business.id, name: "Main Register" } },
+    update: {},
+    create: {
+      businessId: business.id,
+      name: "Main Register",
     },
   })
 
@@ -122,6 +171,7 @@ async function main() {
     prisma.staff.create({
       data: {
         businessId: business.id,
+        employeeId: "EMP001",
         name: "Sophia Mitchell",
         role: "Senior Stylist",
         email: "sophia@prisan.com",
@@ -138,6 +188,7 @@ async function main() {
     prisma.staff.create({
       data: {
         businessId: business.id,
+        employeeId: "EMP002",
         name: "Isabella Rossi",
         role: "Esthetician",
         email: "isabella@prisan.com",
@@ -153,6 +204,7 @@ async function main() {
     prisma.staff.create({
       data: {
         businessId: business.id,
+        employeeId: "EMP003",
         name: "Amara Osei",
         role: "Nail Technician",
         email: "amara@prisan.com",
@@ -201,7 +253,11 @@ async function main() {
 
   console.log("Seed completed successfully")
   console.log(`Business: ${business.name} (${business.slug})`)
-  console.log("Business Login: admin@prisan.com / admin123")
+  console.log(`Outlet: ${outlet.name} (${outlet.code})`)
+  console.log(`Register: ${register.name}`)
+  console.log("Admin Login: admin@prisan.com / admin123")
+  console.log("Manager Login: manager@prisan.com / manager123")
+  console.log("Cashier Login: cashier@prisan.com / cashier123")
   console.log("Superadmin Login: superadmin@kswms.com / superadmin123")
 }
 

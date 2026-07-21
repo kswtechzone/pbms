@@ -4,7 +4,7 @@ import { comparePassword, signToken } from "@/lib/auth"
 
 export async function POST(request: NextRequest) {
   try {
-    const { email, password } = await request.json()
+    const { email, password, registerName } = await request.json()
 
     if (!email || !password) {
       return NextResponse.json(
@@ -46,6 +46,23 @@ export async function POST(request: NextRequest) {
       userSelected: false,
     })
 
+    const userAgent = request.headers.get("user-agent") || null
+    const ipAddress = request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip") || null
+
+    try {
+      await prisma.loginSession.create({
+        data: {
+          businessId: user.businessId,
+          userId: user.id,
+          registerName: registerName || null,
+          userAgent,
+          ipAddress,
+        },
+      })
+    } catch (sessionErr) {
+      console.error("Failed to create login session:", sessionErr)
+    }
+
     const response = NextResponse.json({
       user: {
         id: user.id,
@@ -65,7 +82,8 @@ export async function POST(request: NextRequest) {
     })
 
     return response
-  } catch {
+  } catch (e) {
+    console.error("Login error:", e)
     return NextResponse.json({ error: "Something went wrong" }, { status: 500 })
   }
 }

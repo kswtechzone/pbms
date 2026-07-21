@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
+import Link from "next/link"
 import { Store, Eye, EyeOff } from "lucide-react"
 
 export default function LoginPage() {
@@ -104,6 +105,13 @@ export default function LoginPage() {
             {loading ? "Signing in..." : "Sign In"}
           </button>
         </form>
+
+        <p className="text-center text-sm text-white/50">
+          Don&apos;t have an account?{" "}
+          <Link href="/signup" className="text-primary-light hover:underline">
+            Create one
+          </Link>
+        </p>
       </div>
     </div>
   )

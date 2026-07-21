@@ -1,14 +1,27 @@
 "use client"
 
-import { useEffect, useState, type FormEvent } from "react"
-import { Store, Copy, Check, Eye, EyeOff, Shield, RefreshCw, AlertTriangle, Users, Plus, Key, Smartphone } from "lucide-react"
+import { useEffect, useState, useRef, type FormEvent } from "react"
+import { Store, Copy, Check, Eye, EyeOff, Shield, RefreshCw, AlertTriangle, Users, Plus, Key, Smartphone, Upload, Palette, MapPin, Phone, Globe, FileText, CreditCard, X } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useTheme } from "@/components/admin/theme-provider"
 
 interface Business {
   id: string
   name: string
   slug: string
   logo: string | null
+  phone: string | null
+  email: string | null
+  address: string | null
+  city: string | null
+  state: string | null
+  country: string | null
+  postalCode: string | null
+  website: string | null
+  tagline: string | null
+  gstNumber: string | null
+  currency: string | null
+  primaryColor: string | null
 }
 
 interface TeamUser {
@@ -36,6 +49,7 @@ const tabs = ["General", "Security"] as const
 type Tab = (typeof tabs)[number]
 
 export default function AdminProfilePage() {
+  const { applyPrimaryColor } = useTheme()
   const [activeTab, setActiveTab] = useState<Tab>("General")
   const [business, setBusiness] = useState<Business | null>(null)
   const [apiKey, setApiKey] = useState<string | null>(null)
@@ -58,6 +72,22 @@ export default function AdminProfilePage() {
 
   const [editName, setEditName] = useState("")
   const [editSlug, setEditSlug] = useState("")
+  const [editPhone, setEditPhone] = useState("")
+  const [editEmail, setEditEmail] = useState("")
+  const [editAddress, setEditAddress] = useState("")
+  const [editCity, setEditCity] = useState("")
+  const [editState, setEditState] = useState("")
+  const [editCountry, setEditCountry] = useState("")
+  const [editPostalCode, setEditPostalCode] = useState("")
+  const [editWebsite, setEditWebsite] = useState("")
+  const [editTagline, setEditTagline] = useState("")
+  const [editGstNumber, setEditGstNumber] = useState("")
+  const [editCurrency, setEditCurrency] = useState("USD")
+  const [editPrimaryColor, setEditPrimaryColor] = useState("#6366f1")
+  const [editPaymentMethods, setEditPaymentMethods] = useState<Array<{ id: string; label: string; isActive: boolean }>>([])
+  const [newPaymentLabel, setNewPaymentLabel] = useState("")
+  const [logoUploading, setLogoUploading] = useState(false)
+  const logoInputRef = useRef<HTMLInputElement>(null)
 
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null)
   const [otpEnabled, setOtpEnabled] = useState(false)
@@ -82,6 +112,23 @@ export default function AdminProfilePage() {
           setBusiness(businessJson.data)
           setEditName(businessJson.data.name)
           setEditSlug(businessJson.data.slug)
+          setEditPhone(businessJson.data.phone || "")
+          setEditEmail(businessJson.data.email || "")
+          setEditAddress(businessJson.data.address || "")
+          setEditCity(businessJson.data.city || "")
+          setEditState(businessJson.data.state || "")
+          setEditCountry(businessJson.data.country || "")
+          setEditPostalCode(businessJson.data.postalCode || "")
+          setEditWebsite(businessJson.data.website || "")
+          setEditTagline(businessJson.data.tagline || "")
+          setEditGstNumber(businessJson.data.gstNumber || "")
+          setEditCurrency(businessJson.data.currency || "USD")
+          setEditPrimaryColor(businessJson.data.primaryColor || "#6366f1")
+          setEditPaymentMethods(businessJson.data.paymentMethods || [
+            { id: "cash", label: "Cash", isActive: true },
+            { id: "card", label: "Card", isActive: true },
+            { id: "upi", label: "UPI", isActive: true },
+          ])
         }
         const apiKeyJson = await apiKeyRes.json()
         if (apiKeyJson.data) {
@@ -115,7 +162,80 @@ export default function AdminProfilePage() {
       const res = await fetch("/api/admin/business", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: editName, slug: editSlug }),
+        body: JSON.stringify({
+          name: editName,
+          slug: editSlug,
+          phone: editPhone,
+          email: editEmail,
+          address: editAddress,
+          city: editCity,
+          state: editState,
+          country: editCountry,
+          postalCode: editPostalCode,
+          website: editWebsite,
+          tagline: editTagline,
+          gstNumber: editGstNumber,
+          currency: editCurrency,
+          primaryColor: editPrimaryColor,
+          paymentMethods: editPaymentMethods,
+        }),
+      })
+      const json = await res.json()
+      if (json.data) {
+        setBusiness(json.data)
+        setSaved(true)
+        applyPrimaryColor(editPrimaryColor)
+        setTimeout(() => setSaved(false), 3000)
+      }
+    } catch {
+      console.error("Failed to update business")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const PRESET_COLORS = [
+    { name: "Indigo", hex: "#6366f1" },
+    { name: "Violet", hex: "#8b5cf6" },
+    { name: "Purple", hex: "#a855f7" },
+    { name: "Pink", hex: "#ec4899" },
+    { name: "Rose", hex: "#f43f5e" },
+    { name: "Red", hex: "#ef4444" },
+    { name: "Orange", hex: "#f97316" },
+    { name: "Amber", hex: "#f59e0b" },
+    { name: "Yellow", hex: "#eab308" },
+    { name: "Lime", hex: "#84cc16" },
+    { name: "Green", hex: "#22c55e" },
+    { name: "Emerald", hex: "#10b981" },
+    { name: "Teal", hex: "#14b8a6" },
+    { name: "Cyan", hex: "#06b6d4" },
+    { name: "Sky", hex: "#0ea5e9" },
+    { name: "Blue", hex: "#3b82f6" },
+  ]
+
+  async function handleLogoUpload(file: File) {
+    if (!file.type.startsWith("image/")) {
+      alert("Please select an image file")
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      alert("File too large. Maximum size: 5MB")
+      return
+    }
+    setLogoUploading(true)
+    try {
+      const formData = new FormData()
+      formData.append("file", file)
+      const uploadRes = await fetch("/api/admin/upload", { method: "POST", body: formData })
+      const uploadJson = await uploadRes.json()
+      if (!uploadRes.ok) {
+        alert(uploadJson.error || "Upload failed")
+        return
+      }
+      const res = await fetch("/api/admin/business", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ logo: uploadJson.url }),
       })
       const json = await res.json()
       if (json.data) {
@@ -124,9 +244,9 @@ export default function AdminProfilePage() {
         setTimeout(() => setSaved(false), 3000)
       }
     } catch {
-      console.error("Failed to update business")
+      alert("Failed to upload logo")
     } finally {
-      setSaving(false)
+      setLogoUploading(false)
     }
   }
 
@@ -295,24 +415,282 @@ export default function AdminProfilePage() {
               <span className="rounded-full bg-primary-bg px-3 py-1 text-xs font-medium text-primary">Vendor</span>
             </div>
 
-            <form onSubmit={handleSave} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-secondary-text mb-1">Business Name</label>
+            <div className="mb-6 flex items-center gap-4">
+              <div
+                onClick={() => logoInputRef.current?.click()}
+                className="relative flex h-20 w-20 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-border transition-colors hover:border-primary/50"
+              >
                 <input
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    if (file) handleLogoUpload(file)
+                    e.target.value = ""
+                  }}
+                />
+                {logoUploading ? (
+                  <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                ) : business.logo ? (
+                  <img src={business.logo} alt="Logo" className="h-full w-full object-cover" />
+                ) : (
+                  <Upload className="h-6 w-6 text-muted-text" />
+                )}
+              </div>
+              <div>
+                <p className="text-sm font-medium text-primary-text">Business Logo</p>
+                <p className="text-xs text-secondary-text">Click to upload. Max 5MB.</p>
+              </div>
+            </div>
+
+            <form onSubmit={handleSave} className="space-y-6">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-secondary-text mb-1">Business Name</label>
+                  <input
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-primary-text focus:border-primary focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-secondary-text mb-1">Business Slug</label>
+                  <input
+                    value={editSlug}
+                    onChange={(e) => setEditSlug(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-primary-text focus:border-primary focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-secondary-text mb-1">Tagline</label>
+                <input
+                  value={editTagline}
+                  onChange={(e) => setEditTagline(e.target.value)}
+                  placeholder="Your business tagline"
                   className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-primary-text focus:border-primary focus:outline-none"
                 />
               </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-secondary-text mb-1"><Phone className="inline h-3 w-3 mr-1" />Phone</label>
+                  <input
+                    value={editPhone}
+                    onChange={(e) => setEditPhone(e.target.value)}
+                    placeholder="+1 234 567 890"
+                    className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-primary-text focus:border-primary focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-secondary-text mb-1"><Globe className="inline h-3 w-3 mr-1" />Email</label>
+                  <input
+                    type="email"
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                    placeholder="info@business.com"
+                    className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-primary-text focus:border-primary focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-secondary-text mb-1"><Globe className="inline h-3 w-3 mr-1" />Website</label>
+                  <input
+                    value={editWebsite}
+                    onChange={(e) => setEditWebsite(e.target.value)}
+                    placeholder="https://yourbusiness.com"
+                    className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-primary-text focus:border-primary focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-secondary-text mb-1"><FileText className="inline h-3 w-3 mr-1" />GST / Tax Number</label>
+                  <input
+                    value={editGstNumber}
+                    onChange={(e) => setEditGstNumber(e.target.value)}
+                    placeholder="GST12345678"
+                    className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-primary-text focus:border-primary focus:outline-none"
+                  />
+                </div>
+              </div>
+
               <div>
-                <label className="block text-xs font-medium text-secondary-text mb-1">Business Slug</label>
+                <label className="block text-xs font-medium text-secondary-text mb-1"><MapPin className="inline h-3 w-3 mr-1" />Address</label>
                 <input
-                  value={editSlug}
-                  onChange={(e) => setEditSlug(e.target.value)}
+                  value={editAddress}
+                  onChange={(e) => setEditAddress(e.target.value)}
+                  placeholder="123 Main Street"
                   className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-primary-text focus:border-primary focus:outline-none"
                 />
-                <p className="mt-1 text-xs text-muted-text">Used as the X-Business-ID header value</p>
               </div>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <label className="block text-xs font-medium text-secondary-text mb-1">City</label>
+                  <input
+                    value={editCity}
+                    onChange={(e) => setEditCity(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-primary-text focus:border-primary focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-secondary-text mb-1">State</label>
+                  <input
+                    value={editState}
+                    onChange={(e) => setEditState(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-primary-text focus:border-primary focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-secondary-text mb-1">Country</label>
+                  <input
+                    value={editCountry}
+                    onChange={(e) => setEditCountry(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-primary-text focus:border-primary focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-secondary-text mb-1">Postal Code</label>
+                  <input
+                    value={editPostalCode}
+                    onChange={(e) => setEditPostalCode(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-primary-text focus:border-primary focus:outline-none"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-secondary-text mb-1">Currency</label>
+                <select
+                  value={editCurrency}
+                  onChange={(e) => setEditCurrency(e.target.value)}
+                  className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-primary-text focus:border-primary focus:outline-none"
+                >
+                  {["USD", "EUR", "GBP", "INR", "CAD", "AUD", "JPY", "CNY", "BRL", "MXN", "KRW", "SGD", "AED", "SAR", "ZAR"].map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="rounded-lg border border-border bg-page p-4">
+                <div className="mb-3 flex items-center gap-2">
+                  <Palette className="h-4 w-4 text-primary" />
+                  <p className="text-sm font-medium text-primary-text">Theme Color</p>
+                </div>
+                <div className="flex flex-wrap gap-2 mb-3">
+                  {PRESET_COLORS.map((c) => (
+                    <button
+                      key={c.hex}
+                      type="button"
+                      onClick={() => setEditPrimaryColor(c.hex)}
+                      className={cn(
+                        "h-8 w-8 rounded-full border-2 transition-all",
+                        editPrimaryColor === c.hex ? "border-primary-text scale-110" : "border-transparent hover:scale-105",
+                      )}
+                      style={{ backgroundColor: c.hex }}
+                      title={c.name}
+                    />
+                  ))}
+                </div>
+                <div className="flex items-center gap-3">
+                  <label className="text-xs text-secondary-text">Custom:</label>
+                  <input
+                    type="color"
+                    value={editPrimaryColor}
+                    onChange={(e) => setEditPrimaryColor(e.target.value)}
+                    className="h-8 w-8 cursor-pointer rounded border-0 bg-transparent"
+                  />
+                  <input
+                    type="text"
+                    value={editPrimaryColor}
+                    onChange={(e) => setEditPrimaryColor(e.target.value)}
+                    className="w-24 rounded-lg border border-border bg-input px-2 py-1 text-xs font-mono text-primary-text focus:border-primary focus:outline-none"
+                  />
+                </div>
+                <div className="mt-3 flex items-center gap-2">
+                  <div className="h-6 w-6 rounded" style={{ backgroundColor: editPrimaryColor }} />
+                  <span className="text-xs text-secondary-text">Preview</span>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-border bg-page p-4">
+                <div className="mb-3 flex items-center gap-2">
+                  <CreditCard className="h-4 w-4 text-primary" />
+                  <p className="text-sm font-medium text-primary-text">Payment Methods</p>
+                </div>
+                <p className="mb-3 text-[10px] text-muted-text">Configure which payment methods are accepted in POS and shown in register ledger</p>
+                <div className="space-y-2">
+                  {editPaymentMethods.map((pm, idx) => (
+                    <div key={pm.id} className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = [...editPaymentMethods]
+                          next[idx] = { ...next[idx], isActive: !next[idx].isActive }
+                          setEditPaymentMethods(next)
+                        }}
+                        className={cn(
+                          "h-4 w-4 rounded-full border-2 transition-colors",
+                          pm.isActive ? "border-success bg-success" : "border-muted-text bg-transparent",
+                        )}
+                      />
+                      <input
+                        type="text"
+                        value={pm.label}
+                        onChange={(e) => {
+                          const next = [...editPaymentMethods]
+                          next[idx] = { ...next[idx], label: e.target.value }
+                          setEditPaymentMethods(next)
+                        }}
+                        className="flex-1 bg-transparent text-sm text-primary-text focus:outline-none"
+                      />
+                      <span className="text-[10px] text-muted-text font-mono">{pm.id}</span>
+                      <button
+                        type="button"
+                        onClick={() => setEditPaymentMethods(editPaymentMethods.filter((_, i) => i !== idx))}
+                        className="rounded p-1 text-muted-text hover:text-danger transition-colors"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-2 flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={newPaymentLabel}
+                    onChange={(e) => setNewPaymentLabel(e.target.value)}
+                    placeholder="New method name..."
+                    className="flex-1 rounded-lg border border-border bg-input px-3 py-1.5 text-xs text-primary-text focus:border-primary focus:outline-none"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && newPaymentLabel.trim()) {
+                        e.preventDefault()
+                        const id = newPaymentLabel.trim().toLowerCase().replace(/\s+/g, "_")
+                        if (!editPaymentMethods.find((p) => p.id === id)) {
+                          setEditPaymentMethods([...editPaymentMethods, { id, label: newPaymentLabel.trim(), isActive: true }])
+                          setNewPaymentLabel("")
+                        }
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (newPaymentLabel.trim()) {
+                        const id = newPaymentLabel.trim().toLowerCase().replace(/\s+/g, "_")
+                        if (!editPaymentMethods.find((p) => p.id === id)) {
+                          setEditPaymentMethods([...editPaymentMethods, { id, label: newPaymentLabel.trim(), isActive: true }])
+                          setNewPaymentLabel("")
+                        }
+                      }
+                    }}
+                    disabled={!newPaymentLabel.trim()}
+                    className="rounded-lg border border-border px-3 py-1.5 text-xs text-secondary-text hover:bg-page transition-colors disabled:opacity-50"
+                  >
+                    <Plus className="h-3 w-3 inline mr-1" /> Add
+                  </button>
+                </div>
+              </div>
+
               <div className="flex items-center gap-3">
                 <button
                   type="submit"

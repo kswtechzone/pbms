@@ -103,6 +103,7 @@ export async function POST(request: NextRequest) {
     const todayRecord = await prisma.attendance.findFirst({
       where: {
         staffId,
+        businessId: session.businessId,
         date: { gte: todayStart, lte: todayEnd },
       },
     })
@@ -175,7 +176,8 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({ error: "Invalid action" }, { status: 400 })
-  } catch {
+  } catch (e) {
+    console.error("Attendance POST error:", e)
     return NextResponse.json({ error: "Failed to process attendance" }, { status: 500 })
   }
 }
