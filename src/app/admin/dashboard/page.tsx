@@ -10,6 +10,7 @@ import {
   ArrowDown,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useCurrency } from "@/lib/hooks"
 
 interface DashboardStats {
   totalBookings: number
@@ -23,6 +24,7 @@ interface DashboardStats {
 }
 
 export default function DashboardPage() {
+  const fmt = useCurrency()
   const [stats, setStats] = useState<DashboardStats | null>(null)
   const [recentBookings, setRecentBookings] = useState<unknown[]>([])
   const [loading, setLoading] = useState(true)
@@ -124,7 +126,7 @@ export default function DashboardPage() {
         },
         {
           label: "Revenue Today",
-          value: `$${stats.revenueToday.toFixed(0)}`,
+          value: fmt(stats.revenueToday),
           icon: DollarSign,
           change: `${stats.revenueChange > 0 ? "+" : ""}${stats.revenueChange}%`,
           trend: stats.revenueChange >= 0 ? "up" : "down",
@@ -255,7 +257,7 @@ export default function DashboardPage() {
         <div className="rounded-xl border border-border bg-card p-6">
           <h2 className="mb-4 text-sm font-semibold text-primary-text">Monthly Revenue</h2>
           <p className="text-4xl font-bold text-primary-text">
-            ${stats?.revenueMonth.toFixed(0) || "0"}
+            {fmt(stats?.revenueMonth || 0)}
           </p>
           <p className="mt-1 text-xs text-secondary-text">This month</p>
           <div className="mt-6 flex h-32 items-end gap-2">

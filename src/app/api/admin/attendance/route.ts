@@ -26,10 +26,10 @@ export async function GET(request: NextRequest) {
 
     const where: Record<string, unknown> = { businessId: session.businessId, staffId }
     if (date) {
-      const d = new Date(date)
-      const start = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0))
-      const end = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999))
-      where.date = { gte: start, lte: end }
+      const [y, m, d] = date.split("-").map(Number)
+      const start = new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0))
+      const end = new Date(Date.UTC(y, m - 1, d + 1, 0, 0, 0, 0))
+      where.date = { gte: start, lt: end }
     }
 
     const records = await prisma.attendance.findMany({ where, orderBy: { checkIn: "desc" } })
@@ -44,10 +44,10 @@ export async function GET(request: NextRequest) {
 
   const where: Record<string, unknown> = { businessId: session.businessId }
   if (date) {
-    const d = new Date(date)
-    const start = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0))
-    const end = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999))
-    where.date = { gte: start, lte: end }
+    const [y, m, d] = date.split("-").map(Number)
+    const start = new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0))
+    const end = new Date(Date.UTC(y, m - 1, d + 1, 0, 0, 0, 0))
+    where.date = { gte: start, lt: end }
   }
 
   const [records, allStaff] = await Promise.all([
@@ -179,5 +179,41 @@ export async function POST(request: NextRequest) {
   } catch (e) {
     console.error("Attendance POST error:", e)
     return NextResponse.json({ error: "Failed to process attendance" }, { status: 500 })
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  const session = await getSession()
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  if (!getPermissions(session.role, session.permissions).canViewAttendance) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+  }
+
+  try {
+    const body = await request.json()
+    const { id, checkIn, checkOut, lunchStart, lunchEnd } = body
+
+    if (!id) return NextResponse.json({ error: "id is required" }, { status: 400 })
+
+    const existing = await prisma.attendance.findFirst({
+      where: { id, businessId: session.businessId },
+    })
+    if (!existing) return NextResponse.json({ error: "Record not found" }, { status: 404 })
+
+    const updated = await prisma.attendance.update({
+      where: { id },
+      data: {
+        checkIn: checkIn !== undefined ? new Date(checkIn) : undefined,
+        checkOut: checkOut !== undefined ? (checkOut ? new Date(checkOut) : null) : undefined,
+        lunchStart: lunchStart !== undefined ? (lunchStart ? new Date(lunchStart) : null) : undefined,
+        lunchEnd: lunchEnd !== undefined ? (lunchEnd ? new Date(lunchEnd) : null) : undefined,
+      },
+      include: { staff: { select: { id: true, name: true, role: true, employeeId: true } } },
+    })
+
+    return NextResponse.json({ data: updated })
+  } catch (e) {
+    console.error("Attendance PATCH error:", e)
+    return NextResponse.json({ error: "Failed to update" }, { status: 500 })
   }
 }

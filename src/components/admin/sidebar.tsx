@@ -115,6 +115,7 @@ export function AdminSidebar() {
   ]
 
   const allSettingsItems = [
+    ...(perms.canManageBusiness ? [{ href: "/admin/settings", label: "Settings", icon: Settings }] : []),
     ...(perms.canManageUsers ? [{ href: "/admin/devices", label: "Devices", icon: MonitorSmartphone }] : []),
   ]
 
@@ -141,6 +142,7 @@ export function AdminSidebar() {
         <div className="flex w-14 shrink-0 flex-col items-center gap-1 border-r border-border py-3">
           <button
             onClick={() => setActiveTab("pos")}
+            onContextMenu={(e) => { e.preventDefault(); window.open("/admin/pos", "_blank") }}
             className={cn(
               "relative flex items-center justify-center rounded-lg p-2.5 transition-all",
               activeTab === "pos"
@@ -156,6 +158,7 @@ export function AdminSidebar() {
           </button>
           <button
             onClick={() => setActiveTab("sales")}
+            onContextMenu={(e) => { e.preventDefault(); window.open("/admin/sales", "_blank") }}
             className={cn(
               "relative flex items-center justify-center rounded-lg p-2.5 transition-all",
               activeTab === "sales"
@@ -171,6 +174,7 @@ export function AdminSidebar() {
           </button>
           <button
             onClick={() => setActiveTab("general")}
+            onContextMenu={(e) => { e.preventDefault(); window.open("/admin/dashboard", "_blank") }}
             className={cn(
               "relative flex items-center justify-center rounded-lg p-2.5 transition-all",
               activeTab === "general"
@@ -186,6 +190,7 @@ export function AdminSidebar() {
           </button>
           <button
             onClick={() => setActiveTab("profile")}
+            onContextMenu={(e) => { e.preventDefault(); window.open("/admin/profile", "_blank") }}
             className={cn(
               "relative flex items-center justify-center rounded-lg p-2.5 transition-all",
               activeTab === "profile"
@@ -201,6 +206,7 @@ export function AdminSidebar() {
           </button>
           <button
             onClick={() => setActiveTab("customers")}
+            onContextMenu={(e) => { e.preventDefault(); window.open("/admin/customers", "_blank") }}
             className={cn(
               "relative flex items-center justify-center rounded-lg p-2.5 transition-all",
               activeTab === "customers"
@@ -216,6 +222,7 @@ export function AdminSidebar() {
           </button>
           <button
             onClick={() => setActiveTab("settings")}
+            onContextMenu={(e) => { e.preventDefault(); window.open("/admin/settings", "_blank") }}
             className={cn(
               "relative flex items-center justify-center rounded-lg p-2.5 transition-all",
               activeTab === "settings"

@@ -2,8 +2,9 @@
 
 import { useEffect, useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
-import { Search, ShoppingCart, X, DollarSign, User, Check, Package, Tag, Minus, Plus, Printer, Phone, Store } from "lucide-react"
+import { Search, ShoppingCart, X, DollarSign, User, Check, Package, Tag, Minus, Plus, Printer, Phone, Store, Wallet } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useCurrency } from "@/lib/hooks"
 
 interface Service {
   id: string
@@ -47,6 +48,8 @@ interface Customer {
   email: string | null
   phone: string | null
   totalVisits: number
+  creditBalance: number
+  creditLimit: number
 }
 
 interface Coupon {
@@ -64,6 +67,7 @@ type CartItem =
 
 export default function POSPage() {
   const router = useRouter()
+  const fmt = useCurrency()
   const [activeTab, setActiveTab] = useState<"services" | "products">("services")
   const [services, setServices] = useState<Service[]>([])
   const [products, setProducts] = useState<Product[]>([])
@@ -124,6 +128,7 @@ export default function POSPage() {
     { id: "card", label: "Card", isActive: true },
     { id: "other", label: "Other", isActive: true },
   ])
+  const [billingStep, setBillingStep] = useState<1 | 2>(1)
   const [lastInvoice, setLastInvoice] = useState<{
     customerName: string
     customerEmail: string | null
@@ -150,6 +155,29 @@ export default function POSPage() {
     tagline: string | null
     gstNumber: string | null
   } | null>(null)
+
+  useEffect(() => {
+    sessionStorage.setItem("kswms_pos_cart", JSON.stringify(cart))
+    sessionStorage.setItem("kswms_pos_customerName", customerName)
+    sessionStorage.setItem("kswms_pos_customerEmail", customerEmail)
+    sessionStorage.setItem("kswms_pos_customerPhone", customerPhone)
+  }, [cart, customerName, customerEmail, customerPhone])
+
+  useEffect(() => {
+    try {
+      const savedCart = sessionStorage.getItem("kswms_pos_cart")
+      if (savedCart) {
+        const parsed = JSON.parse(savedCart)
+        if (Array.isArray(parsed) && parsed.length > 0) setCart(parsed)
+      }
+      const savedName = sessionStorage.getItem("kswms_pos_customerName")
+      if (savedName) setCustomerName(savedName)
+      const savedEmail = sessionStorage.getItem("kswms_pos_customerEmail")
+      if (savedEmail) setCustomerEmail(savedEmail)
+      const savedPhone = sessionStorage.getItem("kswms_pos_customerPhone")
+      if (savedPhone) setCustomerPhone(savedPhone)
+    } catch { /* ignore */ }
+  }, [])
 
   useEffect(() => {
     async function fetchData() {
@@ -383,7 +411,7 @@ export default function POSPage() {
         return
       }
       if (found.minOrderAmount && subtotal < found.minOrderAmount) {
-        setCouponError(`Minimum order $${found.minOrderAmount.toFixed(2)} required`)
+        setCouponError(`Minimum order ${fmt(found.minOrderAmount)} required`)
         setAppliedCoupon(null)
         return
       }
@@ -442,6 +470,11 @@ export default function POSPage() {
       setCustomerEmail("")
       setCustomerPhone("")
       removeCoupon()
+      setBillingStep(1)
+      sessionStorage.removeItem("kswms_pos_cart")
+      sessionStorage.removeItem("kswms_pos_customerName")
+      sessionStorage.removeItem("kswms_pos_customerEmail")
+      sessionStorage.removeItem("kswms_pos_customerPhone")
       router.push("/admin/parked-invoices")
     } catch (e) {
       console.error("Park failed:", e)
@@ -490,6 +523,11 @@ export default function POSPage() {
     setDraftDiscount("")
     setDraftDiscountType("fixed")
     removeCoupon()
+    setBillingStep(1)
+    sessionStorage.removeItem("kswms_pos_cart")
+    sessionStorage.removeItem("kswms_pos_customerName")
+    sessionStorage.removeItem("kswms_pos_customerEmail")
+    sessionStorage.removeItem("kswms_pos_customerPhone")
   }
 
   async function openCloseRegister() {
@@ -582,18 +620,18 @@ export default function POSPage() {
       <p class="subtitle">Daily Sales Report &middot; ${new Date(d.date + "T00:00:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</p>
       <p class="subtitle">Shift: ${new Date(d.openedAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })} &rarr; ${new Date(d.closedAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}</p>
       <div class="summary-grid">
-        <div class="summary-box"><div class="label">Opening Float</div><div class="value">$${d.openingFloat.toFixed(2)}</div></div>
-        <div class="summary-box"><div class="label">Expected Total</div><div class="value">$${d.totalExpected.toFixed(2)}</div></div>
+        <div class="summary-box"><div class="label">Opening Float</div><div class="value">${fmt(d.openingFloat)}</div></div>
+        <div class="summary-box"><div class="label">Expected Total</div><div class="value">${fmt(d.totalExpected)}</div></div>
         <div class="summary-box"><div class="label">Date</div><div class="value" style="font-size:13px">${new Date(d.date + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</div></div>
       </div>
       <h2>Sales by Payment Method</h2>
       <table>
         <thead><tr><th>Method</th><th class="text-right">Expected</th><th class="text-center">Status</th></tr></thead>
         <tbody>
-          ${methods.map(([method, expected]) => `<tr><td style="text-transform:capitalize;font-weight:600">${method}</td><td class="text-right">$${expected.toFixed(2)}</td><td class="text-center"><span style="background:#dcfce7;color:#16a34a;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:600">Active</span></td></tr>`).join("")}
+          ${methods.map(([method, expected]) => `<tr><td style="text-transform:capitalize;font-weight:600">${method}</td><td class="text-right">${fmt(expected)}</td><td class="text-center"><span style="background:#dcfce7;color:#16a34a;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:600">Active</span></td></tr>`).join("")}
           ${methods.length === 0 ? '<tr><td colspan="3" class="text-center" style="color:#888">No sales recorded</td></tr>' : ""}
         </tbody>
-        <tfoot><tr style="font-weight:700;border-top:2px solid #333"><td>Total Expected</td><td class="text-right">$${d.totalExpected.toFixed(2)}</td><td /></tr></tfoot>
+        <tfoot><tr style="font-weight:700;border-top:2px solid #333"><td>Total Expected</td><td class="text-right">${fmt(d.totalExpected)}</td><td /></tr></tfoot>
       </table>
       ${d.notes ? `<div style="margin-top:16px;padding:10px;border:1px solid #eee;border-radius:8px;background:#fafafa"><div class="label">Notes</div><div style="margin-top:4px">${d.notes}</div></div>` : ""}
       <div class="divider"></div>
@@ -630,6 +668,7 @@ export default function POSPage() {
           customerName,
           customerEmail: customerEmail || undefined,
           customerPhone: customerPhone || undefined,
+          customerId: paymentMethod === "credit" ? selectedCustomer?.id : undefined,
           paymentMethod,
           appointmentTime: `${bookingDate}T${bookingTime}:00`,
           couponCode: appliedCoupon?.code || null,
@@ -661,12 +700,15 @@ export default function POSPage() {
       setCustomerResults([])
       setSelectedCustomer(null)
       setManualDiscount(0)
-    setManualDiscountType("fixed")
-    setEditingDiscount(false)
-    setDraftDiscount("")
-    setDraftDiscountType("fixed")
-    removeCoupon()
-    setTimeout(() => setSuccess(false), 5000)
+      setManualDiscountType("fixed")
+      setEditingDiscount(false)
+      setDraftDiscount("")
+      setDraftDiscountType("fixed")
+      removeCoupon()
+      sessionStorage.removeItem("kswms_pos_cart")
+      sessionStorage.removeItem("kswms_pos_customerName")
+      sessionStorage.removeItem("kswms_pos_customerEmail")
+      sessionStorage.removeItem("kswms_pos_customerPhone")
 
       const productsRes = await fetch("/api/admin/inventory")
       setProducts(((await productsRes.json()).data || []).filter((p: Product) => p.isActive && p.quantity > 0))
@@ -687,10 +729,10 @@ export default function POSPage() {
     const biz = businessInfo
     const invoiceItems = lastInvoice.items.map((item) => {
       if (item.type === "service") {
-        return `<div class="item"><div class="row"><span class="name">${item.name} (Service)</span><span>$${item.price.toFixed(2)}</span></div></div>`
+        return `<div class="item"><div class="row"><span class="name">${item.name} (Service)</span><span>${fmt(item.price)}</span></div></div>`
       }
       const displayName = item.lineName ? `${item.lineName} - ${item.name}` : item.name
-      return `<div class="item"><div class="row"><span class="name">${displayName}${item.sku ? ` (${item.sku})` : ""} × ${item.quantity}</span><span>$${(item.price * item.quantity).toFixed(2)}</span></div></div>`
+      return `<div class="item"><div class="row"><span class="name">${displayName}${item.sku ? ` (${item.sku})` : ""} × ${item.quantity}</span><span>${fmt(item.price * item.quantity)}</span></div></div>`
     }).join("")
 
     const logoHtml = biz?.logo ? `<img src="${biz.logo}" style="max-height:60px;max-width:160px;object-fit:contain;margin:0 auto 8px;display:block" />` : ""
@@ -734,9 +776,9 @@ ${lastInvoice.customerEmail ? `<p>Email: ${lastInvoice.customerEmail}</p>` : ""}
 <hr style="border:none;border-top:1px dashed #000;margin:10px 0" />
 ${invoiceItems}
 <div class="total">
-  <div class="row"><span>Subtotal</span><span>$${lastInvoice.subtotal.toFixed(2)}</span></div>
-  ${lastInvoice.discountAmount > 0 ? `<div class="row"><span>Discount (${lastInvoice.couponCode})</span><span>-$${lastInvoice.discountAmount.toFixed(2)}</span></div>` : ""}
-  <div class="row" style="font-size:16px;margin-top:5px"><span>TOTAL</span><span>$${lastInvoice.total.toFixed(2)}</span></div>
+  <div class="row"><span>Subtotal</span><span>${fmt(lastInvoice.subtotal)}</span></div>
+  ${lastInvoice.discountAmount > 0 ? `<div class="row"><span>Discount (${lastInvoice.couponCode})</span><span>-${fmt(lastInvoice.discountAmount)}</span></div>` : ""}
+  <div class="row" style="font-size:16px;margin-top:5px"><span>TOTAL</span><span>${fmt(lastInvoice.total)}</span></div>
 </div>
 <div class="row" style="margin-top:5px"><span>Payment</span><span>${lastInvoice.paymentMethod.toUpperCase()}</span></div>
 <div class="footer">
@@ -849,7 +891,7 @@ ${invoiceItems}
               >
                 <p className="text-sm font-semibold text-primary-text">{service.name}</p>
                 <p className="mt-1 text-xs text-secondary-text">{service.durationMinutes} min</p>
-                <p className="mt-2 text-lg font-bold text-primary">${service.price.toFixed(2)}</p>
+                <p className="mt-2 text-lg font-bold text-primary">{fmt(service.price)}</p>
               </button>
             ))}
           </div>
@@ -881,7 +923,7 @@ ${invoiceItems}
                       {line && <p className="text-[10px] text-muted-text">{line.name}</p>}
                       {product.sku && <p className="text-[10px] text-muted-text">SKU: {product.sku}</p>}
                       {product.barcode && <p className="text-[10px] text-muted-text">Barcode: {product.barcode}</p>}
-                      <p className="mt-1 text-lg font-bold text-primary">${product.sellablePrice.toFixed(2)}</p>
+                      <p className="mt-1 text-lg font-bold text-primary">{fmt(product.sellablePrice)}</p>
                       <p className={cn("text-[11px] font-medium", product.quantity <= 5 ? "text-amber-500" : "text-emerald-500")}>
                         {product.quantity} in stock
                       </p>
@@ -897,7 +939,7 @@ ${invoiceItems}
               const totalStock = line.products.reduce((sum, p) => sum + p.quantity, 0)
               const prices = line.products.map((p) => p.sellablePrice)
               const priceRange = prices.length > 0
-                ? `$${Math.min(...prices).toFixed(2)} - $${Math.max(...prices).toFixed(2)}`
+                ? `${fmt(Math.min(...prices))} - ${fmt(Math.max(...prices))}`
                 : "No items"
               return (
                 <button
@@ -950,7 +992,7 @@ ${invoiceItems}
 
             <div className="mb-3 flex items-center justify-between rounded-lg border border-border bg-page px-3 py-2">
               <span className="text-[10px] text-muted-text uppercase">Opening Float</span>
-              <span className="text-xs font-bold text-primary-text">${closeSummary.openingFloat.toFixed(2)}</span>
+              <span className="text-xs font-bold text-primary-text">{fmt(closeSummary.openingFloat)}</span>
             </div>
 
             <div className="mb-4 overflow-hidden rounded-lg border border-border">
@@ -981,7 +1023,7 @@ ${invoiceItems}
                             {expected > 0 ? "Active" : "Idle"}
                           </span>
                         </td>
-                        <td className="px-3 py-2 text-right font-medium text-primary-text">${expected.toFixed(2)}</td>
+                        <td className="px-3 py-2 text-right font-medium text-primary-text">{fmt(expected)}</td>
                         <td className="px-3 py-2 text-right">
                           <input
                             type="number"
@@ -997,7 +1039,7 @@ ${invoiceItems}
                           {hasInput ? (
                             <span className="flex items-center justify-end gap-1">
                               {diff === 0 ? "✓" : diff > 0 ? "↑" : "↓"}
-                              {diff >= 0 ? "+" : ""}${Math.abs(diff).toFixed(2)}
+                              {diff >= 0 ? "+" : ""}{fmt(Math.abs(diff))}
                             </span>
                           ) : "—"}
                         </td>
@@ -1009,9 +1051,9 @@ ${invoiceItems}
                   <tr className="border-t-2 border-border bg-page font-bold">
                     <td className="px-3 py-2 text-primary-text">Total</td>
                     <td />
-                    <td className="px-3 py-2 text-right text-primary-text">${closeSummary.totalExpected.toFixed(2)}</td>
+                    <td className="px-3 py-2 text-right text-primary-text">{fmt(closeSummary.totalExpected)}</td>
                     <td className="px-3 py-2 text-right text-primary-text">
-                      ${Object.values(actualAmounts).reduce((s, v) => s + (parseFloat(v) || 0), 0).toFixed(2)}
+                      {fmt(Object.values(actualAmounts).reduce((s, v) => s + (parseFloat(v) || 0), 0))}
                     </td>
                     <td className={cn("px-3 py-2 text-right", (() => {
                       const totalDiff = Object.values(actualAmounts).reduce((s, v) => s + (parseFloat(v) || 0), 0) - closeSummary.totalExpected
@@ -1021,7 +1063,7 @@ ${invoiceItems}
                         const totalDiff = Object.values(actualAmounts).reduce((s, v) => s + (parseFloat(v) || 0), 0) - closeSummary.totalExpected
                         return (
                           <span className="flex items-center justify-end gap-1">
-                            {totalDiff === 0 ? "✓ Balanced" : `${totalDiff >= 0 ? "+" : "-"}$${Math.abs(totalDiff).toFixed(2)}`}
+                            {totalDiff === 0 ? "✓ Balanced" : `${totalDiff >= 0 ? "+" : "-"}${fmt(Math.abs(totalDiff))}`}
                           </span>
                         )
                       })()}
@@ -1061,16 +1103,49 @@ ${invoiceItems}
             </div>
             <h3 className="text-lg font-semibold text-primary-text">Sale Complete</h3>
             <p className="mt-1 text-sm text-secondary-text">Transaction processed successfully</p>
-            <button
-              onClick={handlePrintInvoice}
-              className="mt-4 flex items-center gap-2 rounded-lg border border-border bg-page px-4 py-2 text-sm font-medium text-secondary-text hover:bg-card-hover"
-            >
-              <Printer className="h-4 w-4" /> Print Invoice
-            </button>
+            <div className="mt-4 flex gap-3">
+              <button
+                onClick={handlePrintInvoice}
+                className="flex items-center gap-2 rounded-lg border border-border bg-page px-4 py-2 text-sm font-medium text-secondary-text hover:bg-card-hover"
+              >
+                <Printer className="h-4 w-4" /> Print Invoice
+              </button>
+              <button
+                onClick={() => { setSuccess(false); setBillingStep(1) }}
+                className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-dark"
+              >
+                Start New Sale
+              </button>
+            </div>
           </div>
         ) : (
           <>
-          <form onSubmit={handleCheckout}>
+          {/* Step indicator */}
+          <div className="mb-6 flex items-center gap-3">
+            <div className="flex items-center gap-1.5">
+              <span className={cn(
+                "flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold",
+                billingStep === 1 ? "bg-primary text-white" : "bg-primary/10 text-primary",
+              )}>
+                {billingStep === 2 ? <Check className="h-3.5 w-3.5" /> : "1"}
+              </span>
+              <span className={cn("text-xs font-medium", billingStep === 1 ? "text-primary-text" : "text-muted-text")}>Items</span>
+            </div>
+            <div className="h-px w-6 bg-border" />
+            <div className="flex items-center gap-1.5">
+              <span className={cn(
+                "flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold",
+                billingStep === 2 ? "bg-primary text-white" : "border border-border text-muted-text",
+              )}>
+                2
+              </span>
+              <span className={cn("text-xs font-medium", billingStep === 2 ? "text-primary-text" : "text-muted-text")}>Payment</span>
+            </div>
+          </div>
+
+          {billingStep === 1 ? (
+            <>
+            {/* Step 1: Items & Customer */}
             <div className="mb-4 flex items-center gap-2">
               <ShoppingCart className="h-5 w-5 text-primary-text" />
               <h2 className="text-sm font-semibold text-primary-text">
@@ -1123,7 +1198,7 @@ ${invoiceItems}
                           )}
                           {editingPriceIdx === i ? (
                             <div className="flex items-center gap-1 mt-0.5">
-                              <span className="text-xs text-muted-text">$</span>
+                              <span className="text-xs text-muted-text">{fmt(0).replace(/[\d.,]/g, "")}</span>
                               <input
                                 type="number"
                                 step="0.01"
@@ -1146,10 +1221,10 @@ ${invoiceItems}
                               className="text-left group"
                             >
                               {item.type === "service" ? (
-                                <p className="text-xs font-semibold text-primary group-hover:text-primary/80 transition-colors">${item.price.toFixed(2)}</p>
+                                <p className="text-xs font-semibold text-primary group-hover:text-primary/80 transition-colors">{fmt(item.price)}</p>
                               ) : (
                                 <p className="text-xs text-secondary-text group-hover:text-primary transition-colors">
-                                  ${item.price.toFixed(2)} x {item.quantity} = <span className="font-semibold text-primary">${(item.price * item.quantity).toFixed(2)}</span>
+                                  {fmt(item.price)} x {item.quantity} = <span className="font-semibold text-primary">{fmt(item.price * item.quantity)}</span>
                                 </p>
                               )}
                               <p className="text-[9px] text-muted-text opacity-0 group-hover:opacity-100 transition-opacity">click to edit price</p>
@@ -1216,6 +1291,7 @@ ${invoiceItems}
                         <p className="text-[10px] text-muted-text">
                           {selectedCustomer.phone && `${selectedCustomer.phone} · `}
                           {selectedCustomer.email || `${selectedCustomer.totalVisits} visits`}
+                          {selectedCustomer.creditBalance > 0 && ` · Credit: ${fmt(selectedCustomer.creditBalance)}`}
                         </p>
                       </div>
                       <button type="button" onClick={clearCustomer} className="text-muted-text hover:text-danger">
@@ -1262,6 +1338,7 @@ ${invoiceItems}
                             <p className="text-[10px] text-muted-text">
                               {c.phone && `${c.phone} · `}
                               {c.email || `${c.totalVisits} visits`}
+                              {(c.creditBalance ?? 0) > 0 && ` · Credit: ${fmt(c.creditBalance)}`}
                             </p>
                           </div>
                         </button>
@@ -1321,199 +1398,269 @@ ${invoiceItems}
                   />
                 </div>
               </div>
-              <div>
-                <label className="block text-xs font-medium text-secondary-text mb-2">Payment Method</label>
-                <div className="flex gap-2">
-                  {paymentMethods.map((method) => (
-                    <button
-                      key={method.id}
-                      type="button"
-                      onClick={() => setPaymentMethod(method.id)}
-                      className={cn(
-                        "flex-1 rounded-lg border py-2 text-xs font-medium capitalize transition-all",
-                        paymentMethod === method.id
-                          ? "border-primary bg-primary-bg text-primary"
-                          : "border-border text-secondary-text hover:border-border",
-                      )}
-                    >
-                      {method.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
             </div>
 
-            <div className="mb-4">
-              <label className="block text-xs font-medium text-secondary-text mb-1">Coupon Code</label>
-              {appliedCoupon ? (
-                <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
-                  <Tag className="h-4 w-4 text-emerald-400" />
-                  <span className="flex-1 text-sm font-mono font-semibold text-emerald-400">{appliedCoupon.code}</span>
-                  <span className="text-xs text-secondary-text">
-                    {appliedCoupon.discountType === "percentage" ? `${appliedCoupon.discountValue}% off` : `$${appliedCoupon.discountValue.toFixed(2)} off`}
-                  </span>
-                  <button type="button" onClick={removeCoupon} className="text-muted-text hover:text-danger">
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              ) : (
-                <div className="flex gap-2">
-                  <input
-                    value={couponCode}
-                    onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                    placeholder="Enter code"
-                    className="flex-1 rounded-lg border border-border bg-input px-3 py-2 text-sm font-mono text-primary-text placeholder:text-muted-text focus:border-primary focus:outline-none"
-                    onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), applyCoupon())}
-                  />
-                  <button
-                    type="button"
-                    onClick={applyCoupon}
-                    disabled={couponLoading || !couponCode.trim()}
-                    className="rounded-lg border border-border px-3 py-2 text-xs font-medium text-secondary-text hover:bg-page disabled:opacity-50"
-                  >
-                    {couponLoading ? "..." : "Apply"}
-                  </button>
-                </div>
-              )}
-              {couponError && <p className="mt-1 text-[11px] text-red-400">{couponError}</p>}
-            </div>
-
-            <div className="mb-4">
-              {manualDiscount > 0 ? (
-                <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Tag className="h-4 w-4 text-emerald-400" />
-                      <span className="text-sm font-medium text-emerald-400">
-                        {manualDiscountType === "percentage" ? `${manualDiscount}% off` : `$${manualDiscount.toFixed(2)} off`}
-                      </span>
-                    </div>
-                    <button type="button" onClick={() => { setManualDiscount(0); setManualDiscountType("fixed") }} className="text-muted-text hover:text-danger">
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              ) : editingDiscount ? (
-                <div className="space-y-2">
-                  <div className="flex gap-2 items-center">
-                    <button
-                      type="button"
-                      onClick={() => setDraftDiscountType("fixed")}
-                      className={cn(
-                        "rounded-lg border px-3 py-2 text-xs font-medium transition-all",
-                        draftDiscountType === "fixed" ? "border-primary bg-primary-bg text-primary" : "border-border text-secondary-text hover:bg-page",
-                      )}
-                    >
-                      $ Fixed
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDraftDiscountType("percentage")}
-                      className={cn(
-                        "rounded-lg border px-3 py-2 text-xs font-medium transition-all",
-                        draftDiscountType === "percentage" ? "border-primary bg-primary-bg text-primary" : "border-border text-secondary-text hover:bg-page",
-                      )}
-                    >
-                      % Percentage
-                    </button>
-                  </div>
-                  <div className="flex gap-2">
-                    <div className="flex items-center gap-1 rounded-lg border border-border bg-input px-2 flex-1">
-                      <span className="text-xs text-muted-text">{draftDiscountType === "fixed" ? "$" : ""}</span>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        max={draftDiscountType === "percentage" ? 100 : undefined}
-                        value={draftDiscount}
-                        onChange={(e) => setDraftDiscount(e.target.value)}
-                        placeholder={draftDiscountType === "fixed" ? "0.00" : "0"}
-                        className="w-full bg-transparent py-2 text-sm text-primary-text placeholder:text-muted-text focus:outline-none"
-                        autoFocus
-                      />
-                      {draftDiscountType === "percentage" && <span className="text-xs text-muted-text">%</span>}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const val = parseFloat(draftDiscount)
-                        if (!isNaN(val) && val > 0) {
-                          setManualDiscount(draftDiscountType === "percentage" ? Math.min(val, 100) : val)
-                          setManualDiscountType(draftDiscountType)
-                        }
-                        setEditingDiscount(false)
-                        setDraftDiscount("")
-                      }}
-                      className="rounded-lg bg-primary px-4 py-2 text-xs font-medium text-white hover:bg-primary-dark"
-                    >
-                      OK
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setEditingDiscount(false); setDraftDiscount(""); setDraftDiscountType("fixed") }}
-                      className="rounded-lg border border-border px-3 py-2 text-xs font-medium text-secondary-text hover:bg-page"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => { setDraftDiscountType("fixed"); setDraftDiscount(""); setEditingDiscount(true) }}
-                  className="w-full rounded-lg border border-dashed border-border px-3 py-2 text-xs font-medium text-secondary-text hover:border-primary/30 hover:text-primary transition-all"
-                >
-                  + Add Discount
-                </button>
-              )}
-            </div>
-
-            <div className="space-y-1 border-t border-border pt-3 mb-6">
-              <div className="flex justify-between text-sm">
-                <span className="text-secondary-text">Subtotal</span>
-                <span className="text-primary-text">${subtotal.toFixed(2)}</span>
-              </div>
-              {appliedCoupon && (
-                <div className="flex justify-between text-sm">
-                  <span className="text-emerald-400">Coupon ({appliedCoupon.code})</span>
-                  <span className="text-emerald-400">
-                    {appliedCoupon.discountType === "percentage"
-                      ? `-$${(subtotal * (appliedCoupon.discountValue / 100)).toFixed(2)}`
-                      : `-$${Math.min(appliedCoupon.discountValue, subtotal).toFixed(2)}`}
-                  </span>
-                </div>
-              )}
-              {manualDiscount > 0 && (
-                <div className="flex justify-between text-sm">
-                  <span className="text-emerald-400">Manual Discount{manualDiscountType === "percentage" ? ` (${manualDiscount}%)` : ""}</span>
-                  <span className="text-emerald-400">
-                    -${(manualDiscountType === "percentage" ? subtotal * (manualDiscount / 100) : Math.min(manualDiscount, subtotal)).toFixed(2)}
-                  </span>
-                </div>
-              )}
-              <div className="flex justify-between border-t border-border pt-2 mt-2">
-                <span className="text-sm font-semibold text-primary-text">Total</span>
-                <span className="text-2xl font-bold text-primary-text">${total.toFixed(2)}</span>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={!customerName || cart.length === 0 || processing || !hasActiveSession}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-semibold text-white transition-all hover:bg-primary-dark disabled:opacity-50"
-            >
-              <DollarSign className="h-4 w-4" />
-              {processing ? "Processing..." : !hasActiveSession ? "Open Shift First" : `Charge $${total.toFixed(2)}`}
-            </button>
-          </form>
-          {hasActiveSession && (
+            {/* Proceed to Payment button */}
             <button
               type="button"
-              onClick={openCloseRegister}
-              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-red-300 py-2.5 text-xs font-medium text-red-500 transition-all hover:bg-red-500/10 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-500/10"
+              onClick={() => setBillingStep(2)}
+              disabled={cart.length === 0 || !customerName || !hasActiveSession}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-semibold text-white transition-all hover:bg-primary-dark disabled:opacity-50"
             >
-              Close Register
+              Proceed to Payment
             </button>
+            <div className="mt-2 text-center text-xs text-muted-text">
+              {cart.length === 0 ? "Cart is empty" : !customerName ? "Enter a customer name" : !hasActiveSession ? "Open shift first" : `${cart.length} item${cart.length !== 1 ? "s" : ""} \u00b7 ${fmt(total)}`}
+            </div>
+            </>
+          ) : (
+            <>
+            {/* Step 2: Payment & Complete */}
+            <form onSubmit={handleCheckout}>
+              {/* Collapsible cart summary */}
+              <details className="mb-4">
+                <summary className="flex cursor-pointer items-center gap-2 text-sm font-medium text-primary-text">
+                  <ShoppingCart className="h-4 w-4" />
+                  Cart ({cart.length}) &middot; {fmt(subtotal)}
+                </summary>
+                <div className="mt-2 space-y-1">
+                  {cart.map((item, i) => (
+                    <div key={i} className="flex items-center justify-between rounded bg-page px-2 py-1 text-xs">
+                      <span className="text-secondary-text truncate">{item.name}{item.type === "product" ? ` x${(item as { type: "product"; productId: string; name: string; lineName: string | null; price: number; quantity: number; stock: number; sku: string | null }).quantity}` : ""}</span>
+                      <span className="text-primary-text font-medium">{fmt(item.type === "product" ? item.price * (item as { type: "product"; productId: string; name: string; lineName: string | null; price: number; quantity: number; stock: number; sku: string | null }).quantity : item.price)}</span>
+                    </div>
+                  ))}
+                </div>
+              </details>
+
+              {/* Back button */}
+              <button type="button" onClick={() => setBillingStep(1)} className="mb-4 flex items-center gap-1 text-xs font-medium text-secondary-text hover:text-primary-text transition-colors">
+                &larr; Back to Items
+              </button>
+
+              {/* Customer name (display only) */}
+              <div className="mb-4 flex items-center gap-2 rounded-lg border border-border bg-input px-3 py-2">
+                <User className="h-4 w-4 text-muted-text" />
+                <span className="flex-1 text-sm font-medium text-primary-text">{customerName}</span>
+                <button type="button" onClick={() => setBillingStep(1)} className="text-[10px] text-secondary-text hover:text-primary underline">change</button>
+              </div>
+
+              <div className="mb-4 space-y-3">
+                <div>
+                  <label className="block text-xs font-medium text-secondary-text mb-2">Payment Method</label>
+                  <div className="flex gap-2">
+                    {paymentMethods.map((method) => (
+                      <button
+                        key={method.id}
+                        type="button"
+                        onClick={() => setPaymentMethod(method.id)}
+                        className={cn(
+                          "flex-1 rounded-lg border py-2 text-xs font-medium capitalize transition-all",
+                          paymentMethod === method.id
+                            ? "border-primary bg-primary-bg text-primary"
+                            : "border-border text-secondary-text hover:border-border",
+                        )}
+                      >
+                        {method.label}
+                      </button>
+                    ))}
+                    {selectedCustomer && (
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMethod("credit")}
+                        className={cn(
+                          "flex-1 rounded-lg border py-2 text-xs font-medium transition-all",
+                          paymentMethod === "credit"
+                            ? "border-amber-500 bg-amber-500/10 text-amber-400"
+                            : "border-border text-secondary-text hover:border-border",
+                        )}
+                      >
+                        Credit
+                      </button>
+                    )}
+                  </div>
+                  {paymentMethod === "credit" && selectedCustomer && (
+                    <div className="mt-2 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2">
+                      <Wallet className="h-4 w-4 text-amber-400 shrink-0" />
+                      <span className="text-xs text-amber-400 font-medium">Balance: {fmt(selectedCustomer.creditBalance)}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-secondary-text mb-1">Coupon Code</label>
+                  {appliedCoupon ? (
+                    <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
+                      <Tag className="h-4 w-4 text-emerald-400" />
+                      <span className="flex-1 text-sm font-mono font-semibold text-emerald-400">{appliedCoupon.code}</span>
+                      <span className="text-xs text-secondary-text">
+                        {appliedCoupon.discountType === "percentage" ? `${appliedCoupon.discountValue}% off` : `${fmt(appliedCoupon.discountValue)} off`}
+                      </span>
+                      <button type="button" onClick={removeCoupon} className="text-muted-text hover:text-danger">
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex gap-2">
+                      <input
+                        value={couponCode}
+                        onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                        placeholder="Enter code"
+                        className="flex-1 rounded-lg border border-border bg-input px-3 py-2 text-sm font-mono text-primary-text placeholder:text-muted-text focus:border-primary focus:outline-none"
+                        onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), applyCoupon())}
+                      />
+                      <button
+                        type="button"
+                        onClick={applyCoupon}
+                        disabled={couponLoading || !couponCode.trim()}
+                        className="rounded-lg border border-border px-3 py-2 text-xs font-medium text-secondary-text hover:bg-page disabled:opacity-50"
+                      >
+                        {couponLoading ? "..." : "Apply"}
+                      </button>
+                    </div>
+                  )}
+                  {couponError && <p className="mt-1 text-[11px] text-red-400">{couponError}</p>}
+                </div>
+
+                <div>
+                  {manualDiscount > 0 ? (
+                    <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Tag className="h-4 w-4 text-emerald-400" />
+                          <span className="text-sm font-medium text-emerald-400">
+                            {manualDiscountType === "percentage" ? `${manualDiscount}% off` : `${fmt(manualDiscount)} off`}
+                          </span>
+                        </div>
+                        <button type="button" onClick={() => { setManualDiscount(0); setManualDiscountType("fixed") }} className="text-muted-text hover:text-danger">
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ) : editingDiscount ? (
+                    <div className="space-y-2">
+                      <div className="flex gap-2 items-center">
+                        <button
+                          type="button"
+                          onClick={() => setDraftDiscountType("fixed")}
+                          className={cn(
+                            "rounded-lg border px-3 py-2 text-xs font-medium transition-all",
+                            draftDiscountType === "fixed" ? "border-primary bg-primary-bg text-primary" : "border-border text-secondary-text hover:bg-page",
+                          )}
+                        >
+                          {fmt(0).replace(/[\d.,]/g, "")} Fixed
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDraftDiscountType("percentage")}
+                          className={cn(
+                            "rounded-lg border px-3 py-2 text-xs font-medium transition-all",
+                            draftDiscountType === "percentage" ? "border-primary bg-primary-bg text-primary" : "border-border text-secondary-text hover:bg-page",
+                          )}
+                        >
+                          % Percentage
+                        </button>
+                      </div>
+                      <div className="flex gap-2">
+                        <div className="flex items-center gap-1 rounded-lg border border-border bg-input px-2 flex-1">
+                          <span className="text-xs text-muted-text">{draftDiscountType === "fixed" ? fmt(0).replace(/[\d.,]/g, "") : ""}</span>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            max={draftDiscountType === "percentage" ? 100 : undefined}
+                            value={draftDiscount}
+                            onChange={(e) => setDraftDiscount(e.target.value)}
+                            placeholder={draftDiscountType === "fixed" ? "0.00" : "0"}
+                            className="w-full bg-transparent py-2 text-sm text-primary-text placeholder:text-muted-text focus:outline-none"
+                            autoFocus
+                          />
+                          {draftDiscountType === "percentage" && <span className="text-xs text-muted-text">%</span>}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const val = parseFloat(draftDiscount)
+                            if (!isNaN(val) && val > 0) {
+                              setManualDiscount(draftDiscountType === "percentage" ? Math.min(val, 100) : val)
+                              setManualDiscountType(draftDiscountType)
+                            }
+                            setEditingDiscount(false)
+                            setDraftDiscount("")
+                          }}
+                          className="rounded-lg bg-primary px-4 py-2 text-xs font-medium text-white hover:bg-primary-dark"
+                        >
+                          OK
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setEditingDiscount(false); setDraftDiscount(""); setDraftDiscountType("fixed") }}
+                          className="rounded-lg border border-border px-3 py-2 text-xs font-medium text-secondary-text hover:bg-page"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => { setDraftDiscountType("fixed"); setDraftDiscount(""); setEditingDiscount(true) }}
+                      className="w-full rounded-lg border border-dashed border-border px-3 py-2 text-xs font-medium text-secondary-text hover:border-primary/30 hover:text-primary transition-all"
+                    >
+                      + Add Discount
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-1 border-t border-border pt-3 mb-6">
+                <div className="flex justify-between text-sm">
+                  <span className="text-secondary-text">Subtotal</span>
+                  <span className="text-primary-text">{fmt(subtotal)}</span>
+                </div>
+                {appliedCoupon && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-emerald-400">Coupon ({appliedCoupon.code})</span>
+                    <span className="text-emerald-400">
+                      {appliedCoupon.discountType === "percentage"
+                        ? `-${fmt(subtotal * (appliedCoupon.discountValue / 100))}`
+                        : `-${fmt(Math.min(appliedCoupon.discountValue, subtotal))}`}
+                    </span>
+                  </div>
+                )}
+                {manualDiscount > 0 && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-emerald-400">Manual Discount{manualDiscountType === "percentage" ? ` (${manualDiscount}%)` : ""}</span>
+                    <span className="text-emerald-400">
+                      -{fmt(manualDiscountType === "percentage" ? subtotal * (manualDiscount / 100) : Math.min(manualDiscount, subtotal))}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between border-t border-border pt-2 mt-2">
+                  <span className="text-sm font-semibold text-primary-text">Total</span>
+                  <span className="text-2xl font-bold text-primary-text">{fmt(total)}</span>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={!customerName || cart.length === 0 || processing || !hasActiveSession}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-semibold text-white transition-all hover:bg-primary-dark disabled:opacity-50"
+              >
+                <DollarSign className="h-4 w-4" />
+                {processing ? "Processing..." : !hasActiveSession ? "Open Shift First" : `Charge ${fmt(total)}`}
+              </button>
+            </form>
+            {hasActiveSession && (
+              <button
+                type="button"
+                onClick={openCloseRegister}
+                className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-red-300 py-2.5 text-xs font-medium text-red-500 transition-all hover:bg-red-500/10 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-500/10"
+              >
+                Close Register
+              </button>
+            )}
+            </>
           )}
           </>
         )}
@@ -1568,7 +1715,7 @@ ${invoiceItems}
                           <p className="text-sm font-semibold text-primary-text truncate">{product.name}</p>
                           {product.sku && <p className="text-[10px] text-muted-text">SKU: {product.sku}</p>}
                           {product.barcode && <p className="text-[10px] text-muted-text">Barcode: {product.barcode}</p>}
-                          <p className="mt-1 text-lg font-bold text-primary">${product.sellablePrice.toFixed(2)}</p>
+                          <p className="mt-1 text-lg font-bold text-primary">{fmt(product.sellablePrice)}</p>
                           <p className={cn("text-[11px] font-medium", product.quantity <= 5 ? "text-amber-500" : "text-emerald-500")}>
                             {product.quantity} in stock
                           </p>
@@ -1599,7 +1746,7 @@ ${invoiceItems}
                 Enter the opening cash float for <strong className="text-primary-text">{registerName}</strong> to start using POS.
               </p>
               <div>
-                <label className="mb-1 block text-xs font-medium text-secondary-text">Opening Float ($)</label>
+                <label className="mb-1 block text-xs font-medium text-secondary-text">Opening Float</label>
                 <input
                   type="number"
                   step="0.01"
@@ -1663,11 +1810,11 @@ ${invoiceItems}
                 </div>
                 <div className="flex justify-between text-xs">
                   <span className="text-secondary-text">Opening Float</span>
-                  <span className="font-medium text-primary-text">${closeReportData.openingFloat.toFixed(2)}</span>
+                  <span className="font-medium text-primary-text">{fmt(closeReportData.openingFloat)}</span>
                 </div>
                 <div className="flex justify-between text-xs">
                   <span className="text-secondary-text">Expected Total</span>
-                  <span className="font-bold text-primary-text">${closeReportData.totalExpected.toFixed(2)}</span>
+                  <span className="font-bold text-primary-text">{fmt(closeReportData.totalExpected)}</span>
                 </div>
               </div>
             </div>

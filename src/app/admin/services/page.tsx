@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react"
 import { Plus, Pencil, Trash2, X } from "lucide-react"
+import { useCurrency } from "@/lib/hooks"
 
 interface Service {
   id: string
@@ -21,6 +22,7 @@ interface StaffMember {
 }
 
 export default function ServicesPage() {
+  const fmt = useCurrency()
   const [services, setServices] = useState<Service[]>([])
   const [staff, setStaff] = useState<StaffMember[]>([])
   const [loading, setLoading] = useState(true)
@@ -244,7 +246,7 @@ export default function ServicesPage() {
                 )}
               </div>
               <p className="mt-1 text-xs text-secondary-text">
-                {service.category && `${service.category} · `}${service.price.toFixed(2)} · {service.durationMinutes} min
+                {service.category && `${service.category} · `}{fmt(service.price)} · {service.durationMinutes} min
                 {service.description && ` · ${service.description.slice(0, 60)}${service.description.length > 60 ? "..." : ""}`}
               </p>
               {service.staffServices.length > 0 && (

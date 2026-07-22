@@ -2,6 +2,7 @@
 
 import { useEffect, useState, use, Suspense } from "react"
 import { ChevronLeft, ChevronRight, Check, Loader2 } from "lucide-react"
+import { useCurrency } from "@/lib/hooks"
 
 interface Service {
   id: string
@@ -37,6 +38,8 @@ function EmbedBookingContent({ businessId: raw }: { businessId: string }) {
   const [customerEmail, setCustomerEmail] = useState("")
   const [customerPhone, setCustomerPhone] = useState("")
   const [submitting, setSubmitting] = useState(false)
+
+  const fmt = useCurrency()
 
   useEffect(() => {
     async function fetchData() {
@@ -209,7 +212,7 @@ function EmbedBookingContent({ businessId: raw }: { businessId: string }) {
                       {s.description && <p className="mt-1 text-sm text-gray-500">{s.description}</p>}
                     </div>
                     <div className="text-right">
-                      <p className="font-semibold text-gray-900">${s.price.toFixed(2)}</p>
+                      <p className="font-semibold text-gray-900">{fmt(s.price)}</p>
                       <p className="text-xs text-gray-400">{s.durationMinutes} min</p>
                     </div>
                   </div>
@@ -406,7 +409,7 @@ function EmbedBookingContent({ businessId: raw }: { businessId: string }) {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-500">Price</span>
-                  <span className="font-medium text-gray-900">${selectedService?.price.toFixed(2)}</span>
+                  <span className="font-medium text-gray-900">{fmt(selectedService?.price || 0)}</span>
                 </div>
               </div>
             </div>

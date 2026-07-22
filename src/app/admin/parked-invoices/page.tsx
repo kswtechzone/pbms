@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { PauseCircle, Store, Clock, User, Package, Scissors, RotateCcw, Trash2 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useCurrency } from "@/lib/hooks"
 
 interface ParkedBill {
   id: string
@@ -41,6 +42,7 @@ const statusColors: Record<string, { bg: string; text: string; label: string }> 
 }
 
 export default function ParkedInvoicesPage() {
+  const fmt = useCurrency()
   const router = useRouter()
   const [bills, setBills] = useState<ParkedBill[]>([])
   const [loading, setLoading] = useState(true)
@@ -181,7 +183,7 @@ export default function ParkedInvoicesPage() {
                             {item.name}
                             {item.quantity && item.quantity > 1 && <span className="text-muted-text">x{item.quantity}</span>}
                             <span className="font-medium text-primary-text">
-                              ${((item.type === "service" ? (item.amount || item.price || 0) : (item.price || 0) * (item.quantity || 1))).toFixed(2)}
+                              {fmt(item.type === "service" ? (item.amount || item.price || 0) : (item.price || 0) * (item.quantity || 1))}
                             </span>
                           </span>
                         ))}
@@ -189,9 +191,9 @@ export default function ParkedInvoicesPage() {
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-lg font-bold text-primary-text">${bill.subtotal.toFixed(2)}</p>
+                    <p className="text-lg font-bold text-primary-text">{fmt(bill.subtotal)}</p>
                     {bill.discountAmount > 0 && (
-                      <p className="text-xs text-emerald-400">-${bill.discountAmount.toFixed(2)} off</p>
+                      <p className="text-xs text-emerald-400">{"-" + fmt(bill.discountAmount)} off</p>
                     )}
                   </div>
                 </div>

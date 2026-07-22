@@ -34,11 +34,12 @@ interface CombinedSale {
 }
 
 export async function GET(request: NextRequest) {
-  const session = await getSession()
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  if (!getPermissions(session.role, session.permissions).canManageBookings) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
-  }
+  try {
+    const session = await getSession()
+    if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    if (!getPermissions(session.role, session.permissions).canManageBookings) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    }
 
   const { searchParams } = new URL(request.url)
   const type = searchParams.get("type") || "all"
@@ -46,6 +47,8 @@ export async function GET(request: NextRequest) {
   const customer = searchParams.get("customer") || ""
   const productSearch = searchParams.get("product") || ""
   const source = searchParams.get("source") || ""
+  const dateFrom = searchParams.get("dateFrom") || ""
+  const dateTo = searchParams.get("dateTo") || ""
 
   const where: Record<string, unknown> = { businessId: session.businessId }
   if (search) {
@@ -59,6 +62,12 @@ export async function GET(request: NextRequest) {
   }
   if (source) {
     where.source = source
+  }
+  if (dateFrom || dateTo) {
+    const createdAt: Record<string, Date> = {}
+    if (dateFrom) createdAt.gte = new Date(dateFrom + "T00:00:00")
+    if (dateTo) createdAt.lte = new Date(dateTo + "T23:59:59.999")
+    where.createdAt = createdAt
   }
 
   const statusFilter = searchParams.get("status") || ""
@@ -97,6 +106,7 @@ export async function GET(request: NextRequest) {
           where: {
             businessId: session.businessId,
             status: { in: ["parked", "claimed"] },
+            ...(dateFrom || dateTo ? { createdAt: { ...(dateFrom ? { gte: new Date(dateFrom + "T00:00:00") } : {}), ...(dateTo ? { lte: new Date(dateTo + "T23:59:59.999") } : {}) } } : {}),
           },
           include: {
             register: { select: { id: true, name: true } },
@@ -285,7 +295,11 @@ export async function GET(request: NextRequest) {
     })
   }
 
-  all.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    all.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
 
-  return NextResponse.json({ data: all.slice(0, 200) })
+    return NextResponse.json({ data: all.slice(0, 200) })
+  } catch (e) {
+    console.error("Sales API error:", e)
+    return NextResponse.json({ data: [] })
+  }
 }

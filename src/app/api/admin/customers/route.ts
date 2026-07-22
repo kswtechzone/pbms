@@ -88,6 +88,8 @@ export async function GET(request: NextRequest) {
         productCount: productSales.length,
         lastVisit: lastVisit?.toISOString() || null,
         history: combinedHistory,
+        creditBalance: customer.creditBalance,
+        creditLimit: customer.creditLimit,
       },
     })
   }
@@ -143,6 +145,8 @@ export async function GET(request: NextRequest) {
         productCount: saleAgg._count,
         lastVisit: lastVisit?.toISOString() || null,
         productsBought: productsBought.map((p) => p.product?.name).filter(Boolean),
+        creditBalance: c.creditBalance,
+        creditLimit: c.creditLimit,
       }
     }),
   )

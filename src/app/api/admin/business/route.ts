@@ -28,6 +28,7 @@ export async function GET() {
       tagline: true,
       gstNumber: true,
       currency: true,
+      timezone: true,
       primaryColor: true,
       paymentMethods: true,
     },
@@ -50,7 +51,7 @@ export async function PUT(request: NextRequest) {
     const {
       name, slug, logo,
       phone, email, address, city, state, country, postalCode,
-      website, tagline, gstNumber, currency, primaryColor, paymentMethods,
+      website, tagline, gstNumber, currency, timezone, primaryColor, paymentMethods,
     } = body
 
     const business = await prisma.business.update({
@@ -70,6 +71,7 @@ export async function PUT(request: NextRequest) {
         ...(tagline !== undefined && { tagline: tagline || null }),
         ...(gstNumber !== undefined && { gstNumber: gstNumber || null }),
         ...(currency !== undefined && { currency: currency || "USD" }),
+        ...(timezone !== undefined && { timezone: timezone || "UTC" }),
         ...(primaryColor !== undefined && { primaryColor: primaryColor || "#6366f1" }),
         ...(paymentMethods !== undefined && { paymentMethods }),
       },

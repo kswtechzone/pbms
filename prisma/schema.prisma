@@ -24,6 +24,7 @@ model Business {
   tagline        String?
   gstNumber      String?
   currency       String?        @default("USD")
+  timezone       String?        @default("UTC")
   primaryColor   String?        @default("#6366f1")
   paymentMethods Json?
   createdAt      DateTime       @default(now())
@@ -43,6 +44,7 @@ model Business {
   staff          Staff[]
   timeSlots      TimeSlot[]
   users          User[]
+  creditTransactions CreditTransaction[]
 }
 
 model Outlet {
@@ -177,16 +179,19 @@ model Booking {
 }
 
 model Customer {
-  id          String   @id @default(cuid())
-  businessId  String
-  name        String
-  email       String?
-  phone       String?
-  notes       String?
-  totalVisits Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  business    Business @relation(fields: [businessId], references: [id])
+  id            String   @id @default(cuid())
+  businessId    String
+  name          String
+  email         String?
+  phone         String?
+  notes         String?
+  totalVisits   Int      @default(0)
+  creditBalance Float    @default(0)
+  creditLimit   Float    @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  business      Business @relation(fields: [businessId], references: [id])
+  creditTransactions CreditTransaction[]
 
   @@unique([email, businessId])
 }
@@ -402,4 +407,20 @@ model LoginSession {
 
   @@index([businessId, isActive])
   @@index([userId])
+}
+
+model CreditTransaction {
+  id          String   @id @default(cuid())
+  businessId  String
+  customerId  String
+  amount      Float
+  type        String
+  description String?
+  referenceId String?
+  createdAt   DateTime @default(now())
+  business    Business @relation(fields: [businessId], references: [id])
+  customer    Customer @relation(fields: [customerId], references: [id])
+
+  @@index([businessId, customerId])
+  @@index([customerId])
 }

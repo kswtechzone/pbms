@@ -14,6 +14,7 @@ import {
   ToggleRight,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useCurrency } from "@/lib/hooks"
 
 interface Coupon {
   id: string
@@ -41,6 +42,7 @@ const emptyForm = {
 }
 
 export default function CouponsPage() {
+  const fmt = useCurrency()
   const [coupons, setCoupons] = useState<Coupon[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState("")
@@ -306,8 +308,8 @@ export default function CouponsPage() {
                   <p className="text-xs text-secondary-text">
                     {coupon.discountType === "percentage"
                       ? `${coupon.discountValue}% off`
-                      : `$${coupon.discountValue.toFixed(2)} off`}
-                    {coupon.minOrderAmount && ` · Min order $${coupon.minOrderAmount.toFixed(2)}`}
+                      : <>{fmt(coupon.discountValue)} off</>}
+                    {coupon.minOrderAmount && <> · Min order {fmt(coupon.minOrderAmount)}</>}
                     {coupon.maxUses && ` · ${coupon.usedCount}/${coupon.maxUses} used`}
                     {coupon.expiresAt && ` · Expires ${new Date(coupon.expiresAt).toLocaleDateString()}`}
                   </p>

@@ -4,9 +4,11 @@ import { useEffect, useState, useRef, Fragment, type FormEvent } from "react"
 import {
   Search, X, Pencil, Trash2, Scissors, Package, DollarSign, MoreVertical,
   Printer, Eye, RotateCcw, CheckCircle, Copy, ChevronDown, ChevronRight, Store,
-  PlayCircle,
+  PlayCircle, CalendarDays,
 } from "lucide-react"
+import { format as fnsFormat, isToday } from "date-fns"
 import { cn } from "@/lib/utils"
+import { useCurrency } from "@/lib/hooks"
 
 interface SaleItem {
   id: string
@@ -55,6 +57,7 @@ interface BusinessInfo {
 }
 
 export default function SalesHistoryPage() {
+  const fmt = useCurrency()
   const [sales, setSales] = useState<SaleRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState("")
@@ -63,6 +66,8 @@ export default function SalesHistoryPage() {
   const [typeFilter, setTypeFilter] = useState<"all" | "service" | "product">("all")
   const [sourceFilter, setSourceFilter] = useState<"all" | "pos" | "website" | "walk-in">("all")
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "completed" | "refunded">("all")
+  const [dateFrom, setDateFrom] = useState("")
+  const [dateTo, setDateTo] = useState("")
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const [expandedRow, setExpandedRow] = useState<string | null>(null)
@@ -97,8 +102,16 @@ export default function SalesHistoryPage() {
     if (typeFilter !== "all") params.set("type", typeFilter === "service" ? "bookings" : "products")
     if (sourceFilter !== "all") params.set("source", sourceFilter)
     if (statusFilter !== "all") params.set("status", statusFilter)
+    if (dateFrom) params.set("dateFrom", dateFrom)
+    if (dateTo) params.set("dateTo", dateTo)
     const res = await fetch(`/api/admin/sales?${params}`)
-    const json = await res.json()
+    if (!res.ok) {
+      setSales([])
+      setLoading(false)
+      return
+    }
+    const text = await res.text()
+    const json = text ? JSON.parse(text) : { data: [] }
     setSales(json.data || [])
     setLoading(false)
   }
@@ -108,7 +121,7 @@ export default function SalesHistoryPage() {
     fetch("/api/admin/business").then((r) => r.json()).then((d) => {
       if (d.data) setBusinessInfo(d.data)
     }).catch(() => {})
-  }, [search, customerFilter, productFilter, typeFilter, sourceFilter, statusFilter])
+  }, [search, customerFilter, productFilter, typeFilter, sourceFilter, statusFilter, dateFrom, dateTo])
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -297,7 +310,8 @@ export default function SalesHistoryPage() {
     const itemsHtml = sale.items.map((item) => {
       const label = item.type === "service" ? "Service" : item.sku ? `SKU: ${item.sku}` : "Product"
       const qtyLabel = item.quantity > 1 ? ` × ${item.quantity}` : ""
-      return `<div class="item"><div class="row"><span class="name">${item.name} (${label})${qtyLabel}</span><span>$${item.totalPrice.toFixed(2)}</span></div>${item.staffName ? `<div style="font-size:10px;color:#555;margin-left:8px">Staff: ${item.staffName}</div>` : ""}</div>`
+      const itemPrice = fmt(item.totalPrice)
+      return `<div class="item"><div class="row"><span class="name">${item.name} (${label})${qtyLabel}</span><span>${itemPrice}</span></div>${item.staffName ? `<div style="font-size:10px;color:#555;margin-left:8px">Staff: ${item.staffName}</div>` : ""}</div>`
     }).join("")
 
     const w = window.open("", "_blank", "width=400,height=700")
@@ -343,8 +357,8 @@ ${sale.customerEmail ? `<p>Email: ${sale.customerEmail}</p>` : ""}
 <hr style="border:none;border-top:1px dashed #000;margin:10px 0" />
 ${itemsHtml}
 <div class="total">
-  ${sale.discountAmount > 0 ? `<div class="row"><span>Discount${sale.couponCode ? ` (${sale.couponCode})` : ""}</span><span>-$${sale.discountAmount.toFixed(2)}</span></div>` : ""}
-  <div class="row" style="font-size:16px;margin-top:5px"><span>TOTAL</span><span>$${(sale.amount - sale.discountAmount).toFixed(2)}</span></div>
+  ${sale.discountAmount > 0 ? `<div class="row"><span>Discount${sale.couponCode ? ` (${sale.couponCode})` : ""}</span><span>${"-" + fmt(sale.discountAmount)}</span></div>` : ""}
+  <div class="row" style="font-size:16px;margin-top:5px"><span>TOTAL</span><span>${fmt(sale.amount - sale.discountAmount)}</span></div>
 </div>
 <div class="row" style="margin-top:5px"><span>Payment</span><span>${(sale.paymentMethod || "N/A").toUpperCase()}</span></div>
 <div class="row"><span>Status</span><span class="badge badge-${sale.paymentStatus}">${sale.paymentStatus}</span></div>
@@ -377,11 +391,82 @@ ${sale.notes ? `<div style="margin-top:8px;font-size:11px;color:#555"><strong>No
         </div>
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-xs text-secondary-text">Net Revenue</p>
-          <p className="mt-1 text-2xl font-bold text-primary-text">${totalRevenue.toFixed(2)}</p>
+          <p className="mt-1 text-2xl font-bold text-primary-text">{fmt(totalRevenue)}</p>
         </div>
       </div>
 
+      {(() => {
+        const dayMap = new Map<string, { count: number; revenue: number }>()
+        for (const sale of sales) {
+          const key = fnsFormat(new Date(sale.createdAt), "yyyy-MM-dd")
+          const existing = dayMap.get(key) || { count: 0, revenue: 0 }
+          existing.count++
+          existing.revenue += sale.amount - sale.discountAmount
+          dayMap.set(key, existing)
+        }
+        const days = Array.from(dayMap.entries()).sort((a, b) => b[0].localeCompare(a[0]))
+        if (days.length <= 1) return null
+        return (
+          <div className="mb-6">
+            <p className="text-xs font-medium text-secondary-text mb-2">Day-wise Sales</p>
+            <div className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1">
+              {days.map(([dateStr, data]) => {
+                const date = new Date(dateStr + "T00:00:00")
+                const today = isToday(date)
+                return (
+                  <div
+                    key={dateStr}
+                    className={cn(
+                      "shrink-0 rounded-lg border px-4 py-3 min-w-[140px] transition-colors",
+                      today ? "border-primary bg-primary/5" : "border-border bg-card"
+                    )}
+                  >
+                    <p className={cn("text-[11px] font-medium", today ? "text-primary" : "text-secondary-text")}>
+                      {fnsFormat(date, "EEE, MMM d")}
+                    </p>
+                    <p className="text-sm font-bold text-primary-text mt-1">{data.count} sale{data.count !== 1 ? "s" : ""}</p>
+                    <p className="text-xs text-secondary-text">{fmt(data.revenue)}</p>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )
+      })()}
+
       <div className="mb-4 flex items-center gap-3 flex-wrap">
+        <div className="flex items-center gap-2">
+          <CalendarDays className="h-4 w-4 text-secondary-text shrink-0" />
+          <input
+            type="date"
+            value={dateFrom}
+            onChange={(e) => setDateFrom(e.target.value)}
+            placeholder="From"
+            className="rounded-lg border border-border bg-card px-3 py-2 text-sm text-primary-text focus:border-primary focus:outline-none"
+          />
+          <span className="text-xs text-secondary-text">to</span>
+          <input
+            type="date"
+            value={dateTo}
+            onChange={(e) => setDateTo(e.target.value)}
+            placeholder="To"
+            className="rounded-lg border border-border bg-card px-3 py-2 text-sm text-primary-text focus:border-primary focus:outline-none"
+          />
+          <button
+            onClick={() => { const t = fnsFormat(new Date(), "yyyy-MM-dd"); setDateFrom(t); setDateTo(t) }}
+            className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-secondary-text hover:bg-page transition-colors"
+          >
+            Today
+          </button>
+          {(dateFrom || dateTo) && (
+            <button
+              onClick={() => { setDateFrom(""); setDateTo("") }}
+              className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-secondary-text hover:bg-page transition-colors"
+            >
+              Clear
+            </button>
+          )}
+        </div>
         <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-secondary-text" />
           <input
@@ -543,11 +628,11 @@ ${sale.notes ? `<div style="margin-top:8px;font-size:11px;color:#555"><strong>No
                         {sale.items.length === 1 && sale.items[0].staffName && <p className="text-[11px] text-muted-text">Staff: {sale.items[0].staffName}</p>}
                       </td>
                       <td className="px-4 py-3 text-right font-medium text-primary-text">
-                        ${sale.amount.toFixed(2)}
+                        {fmt(sale.amount)}
                       </td>
                       <td className="px-4 py-3 text-right">
                         {sale.discountAmount > 0 ? (
-                          <span className="text-emerald-400">-${sale.discountAmount.toFixed(2)}</span>
+                          <span className="text-emerald-400">{"-" + fmt(sale.discountAmount)}</span>
                         ) : (
                           <span className="text-muted-text">—</span>
                         )}
@@ -710,7 +795,7 @@ ${sale.notes ? `<div style="margin-top:8px;font-size:11px;color:#555"><strong>No
                                   {item.quantity > 1 && <span className="text-[10px] text-muted-text">× {item.quantity}</span>}
                                   {item.staffName && <span className="text-[10px] text-muted-text">— {item.staffName}</span>}
                                 </div>
-                                <span className="text-xs font-medium text-primary-text">${item.totalPrice.toFixed(2)}</span>
+                                <span className="text-xs font-medium text-primary-text">{fmt(item.totalPrice)}</span>
                               </div>
                             ))}
                           </div>
@@ -787,7 +872,7 @@ ${sale.notes ? `<div style="margin-top:8px;font-size:11px;color:#555"><strong>No
                         <span className="text-primary-text">{item.name}</span>
                         {item.quantity > 1 && <span className="text-muted-text">× {item.quantity}</span>}
                       </div>
-                      <span className="font-medium text-primary-text">${item.totalPrice.toFixed(2)}</span>
+                      <span className="font-medium text-primary-text">{fmt(item.totalPrice)}</span>
                     </div>
                   ))}
                 </div>
@@ -795,15 +880,15 @@ ${sale.notes ? `<div style="margin-top:8px;font-size:11px;color:#555"><strong>No
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div>
                   <p className="text-[11px] text-muted-text">Subtotal</p>
-                  <p className="font-medium text-primary-text">${viewModal.amount.toFixed(2)}</p>
+                  <p className="font-medium text-primary-text">{fmt(viewModal.amount)}</p>
                 </div>
                 <div>
                   <p className="text-[11px] text-muted-text">Discount</p>
-                  <p className="font-medium text-primary-text">{viewModal.discountAmount > 0 ? `-$${viewModal.discountAmount.toFixed(2)}` : "—"}</p>
+                  <p className="font-medium text-primary-text">{viewModal.discountAmount > 0 ? "-" + fmt(viewModal.discountAmount) : "—"}</p>
                 </div>
                 <div>
                   <p className="text-[11px] text-muted-text">Total</p>
-                  <p className="font-medium text-primary-text">${(viewModal.amount - viewModal.discountAmount).toFixed(2)}</p>
+                  <p className="font-medium text-primary-text">{fmt(viewModal.amount - viewModal.discountAmount)}</p>
                 </div>
                 <div>
                   <p className="text-[11px] text-muted-text">Coupon</p>

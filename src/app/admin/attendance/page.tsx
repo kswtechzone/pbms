@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, useCallback, type FormEvent } from "react"
 import {
   LogIn, LogOut, Coffee, UtensilsCrossed, Clock, UserCheck, Search, ArrowLeft,
-  AlertTriangle, CalendarDays, ChevronLeft, ChevronRight,
+  AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Pencil, X,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -32,9 +32,39 @@ interface LookedUpStaff {
   role: string | null
 }
 
+const TIMEZONE_MAP: Record<string, string> = {
+  "Kathmandu, Nepal": "Asia/Kathmandu",
+  "Delhi, India": "Asia/Kolkata",
+  "Dubai, UAE": "Asia/Dubai",
+  "London, UK": "Europe/London",
+  "New York, USA": "America/New_York",
+  "Los Angeles, USA": "America/Los_Angeles",
+  "Sydney, Australia": "Australia/Sydney",
+  "Tokyo, Japan": "Asia/Tokyo",
+  "Singapore": "Asia/Singapore",
+  "Bangkok, Thailand": "Asia/Bangkok",
+}
+
+function getBusinessTimezone(): string {
+  try {
+    const tz = sessionStorage.getItem("kswms_business_timezone") || "Kathmandu, Nepal"
+    return TIMEZONE_MAP[tz] || "Asia/Kathmandu"
+  } catch {
+    return "Asia/Kathmandu"
+  }
+}
+
 function fmt(t: string | null) {
   if (!t) return null
-  return new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: getBusinessTimezone(),
+    }).format(new Date(t))
+  } catch {
+    return new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+  }
 }
 
 function toLocalDateStr(d: Date) {
@@ -236,6 +266,45 @@ export default function AttendancePage() {
     return days
   }
 
+  function toInputValue(isoStr: string | null) {
+    if (!isoStr) return ""
+    const d = new Date(isoStr)
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
+  }
+
+  function toIsoFromInput(timeVal: string, dateStr: string): string | null {
+    if (!timeVal) return null
+    const [h, m] = timeVal.split(":").map(Number)
+    const d = new Date(dateStr + "T00:00:00")
+    d.setHours(h, m, 0, 0)
+    return d.toISOString()
+  }
+
+  async function handleEditSave() {
+    if (!editRecord?.id) return
+    setEditLoading(true)
+    try {
+      const res = await fetch("/api/admin/attendance", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editRecord.id,
+          checkIn: toIsoFromInput(editValues.checkIn, dateStr),
+          checkOut: toIsoFromInput(editValues.checkOut, dateStr),
+          lunchStart: toIsoFromInput(editValues.lunchStart, dateStr),
+          lunchEnd: toIsoFromInput(editValues.lunchEnd, dateStr),
+        }),
+      })
+      if (res.ok) {
+        setEditRecord(null)
+        const updated = await fetchAttendance(dateStr)
+        setAllRecords(updated)
+      }
+    } finally {
+      setEditLoading(false)
+    }
+  }
+
   const today = new Date()
   const isToday = toLocalDateStr(selectedDate) === toLocalDateStr(today)
 
@@ -247,6 +316,10 @@ export default function AttendancePage() {
     const r = getRecord(s.id)
     return r?.lunchStart && !r?.lunchEnd
   })
+
+  const [editRecord, setEditRecord] = useState<AttendanceRecord | null>(null)
+  const [editValues, setEditValues] = useState({ checkIn: "", checkOut: "", lunchStart: "", lunchEnd: "" })
+  const [editLoading, setEditLoading] = useState(false)
 
   const kioskContent = (
     <>
@@ -555,12 +628,13 @@ export default function AttendancePage() {
                 <th className="px-4 py-3 text-left text-xs font-medium text-secondary-text">Lunch End</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-secondary-text">Clock Out</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-secondary-text">Total</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-secondary-text"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border-light">
               {staffList.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-sm text-muted-text">
+                  <td colSpan={8} className="p-8 text-center text-sm text-muted-text">
                     No staff members added yet.
                   </td>
                 </tr>
@@ -621,6 +695,24 @@ export default function AttendancePage() {
                         <span className="text-xs text-muted-text">--</span>
                       )}
                     </td>
+                    <td className="px-4 py-4">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditRecord(record || { staffId: staff.id } as AttendanceRecord)
+                          setEditValues({
+                            checkIn: toInputValue(record?.checkIn || null),
+                            checkOut: toInputValue(record?.checkOut || null),
+                            lunchStart: toInputValue(record?.lunchStart || null),
+                            lunchEnd: toInputValue(record?.lunchEnd || null),
+                          })
+                        }}
+                        className="flex items-center gap-1 text-xs text-muted-text hover:text-primary-text transition-colors"
+                      >
+                        <Pencil className="h-3 w-3" />
+                        Edit
+                      </button>
+                    </td>
                   </tr>
                 )
               })}
@@ -628,6 +720,57 @@ export default function AttendancePage() {
           </table>
         </div>
       </div>
+
+      {/* Edit Attendance Modal */}
+      {editRecord && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-xl border border-border bg-card p-5 shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-semibold text-primary-text">
+                Edit Time Record — {staffList.find((s) => s.id === editRecord.staffId)?.name || "Staff"}
+              </h3>
+              <button type="button" onClick={() => setEditRecord(null)} className="text-muted-text hover:text-primary-text">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3">
+              {[
+                { label: "Clock In", key: "checkIn" as const },
+                { label: "Lunch Start", key: "lunchStart" as const },
+                { label: "Lunch End", key: "lunchEnd" as const },
+                { label: "Clock Out", key: "checkOut" as const },
+              ].map(({ label, key }) => (
+                <div key={key}>
+                  <label className="text-xs font-medium text-secondary-text mb-1 block">{label}</label>
+                  <input
+                    type="time"
+                    value={editValues[key]}
+                    onChange={(e) => setEditValues((v) => ({ ...v, [key]: e.target.value }))}
+                    className="w-full rounded-lg border border-border bg-page px-3 py-2 text-sm text-primary-text"
+                  />
+                </div>
+              ))}
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditRecord(null)}
+                  className="flex-1 rounded-lg border border-border px-3 py-2 text-xs font-medium text-secondary-text hover:bg-page transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleEditSave}
+                  disabled={editLoading}
+                  className="flex-1 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-white hover:bg-primary-hover transition-colors disabled:opacity-50"
+                >
+                  {editLoading ? "Saving..." : "Save"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   )
 

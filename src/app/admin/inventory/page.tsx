@@ -15,6 +15,7 @@ import {
   Layers,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useCurrency } from "@/lib/hooks"
 
 interface ProductLine {
   id: string
@@ -67,10 +68,12 @@ const emptyProductForm = {
 }
 
 export default function InventoryPage() {
+  const fmt = useCurrency()
   const [view, setView] = useState<"lines" | "items">("lines")
   const [lines, setLines] = useState<ProductLine[]>([])
   const [selectedLine, setSelectedLine] = useState<ProductLine | null>(null)
   const [allProducts, setAllProducts] = useState<Product[]>([])
+  const [standaloneProducts, setStandaloneProducts] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState("")
   const [categoryFilter, setCategoryFilter] = useState("")
@@ -101,6 +104,9 @@ export default function InventoryPage() {
     const res = await fetch(`/api/admin/inventory/product-lines?${params}`)
     const json = await res.json()
     setLines(json.data || [])
+    const prodRes = await fetch("/api/admin/inventory")
+    const prodJson = await prodRes.json()
+    setStandaloneProducts((prodJson.data || []).filter((p: Product) => !p.productLineId))
     setLoading(false)
   }
 
@@ -128,7 +134,7 @@ export default function InventoryPage() {
   }, [search, categoryFilter, view])
 
   const lineCategories = [...new Set(lines.map((l) => l.category).filter(Boolean))] as string[]
-  const productCategories = [...new Set(allProducts.map((p) => p.category).filter(Boolean))] as string[]
+  const productCategories = [...new Set((view === "items" && !selectedLine ? allProducts.filter((p) => !p.productLineId) : allProducts).map((p) => p.category).filter(Boolean))] as string[]
   const categories = view === "lines" ? lineCategories : productCategories
 
   async function uploadFile(file: File): Promise<string | null> {
@@ -245,6 +251,7 @@ export default function InventoryPage() {
     resetProductForm()
     if (selectedLine) refreshSelectedLine()
     fetchProducts()
+    if (view === "lines") fetchLines()
   }
 
   async function deleteLine(id: string) {
@@ -299,6 +306,11 @@ export default function InventoryPage() {
                 <ArrowLeft className="h-6 w-6" />
                 {selectedLine.name}
               </button>
+            ) : view === "items" && !selectedLine ? (
+              <button onClick={() => { setView("lines"); setSelectedLine(null); setSearch(""); setCategoryFilter("") }} className="flex items-center gap-2 hover:text-primary transition-colors">
+                <ArrowLeft className="h-6 w-6" />
+                Standalone Items
+              </button>
             ) : (
               "Inventory"
             )}
@@ -306,18 +318,29 @@ export default function InventoryPage() {
           <p className="text-sm text-secondary-text">
             {view === "items" && selectedLine
               ? `${selectedLine.products.length} items in this line`
-              : "Manage your product lines and items"}
+              : view === "items" && !selectedLine
+                ? `${allProducts.filter((p) => !p.productLineId).length} items not in any line`
+                : "Manage your product lines and items"}
           </p>
         </div>
         <div className="flex items-center gap-2">
           {view === "lines" ? (
-            <button
-              onClick={() => { resetLineForm(); setShowLineForm(!showLineForm) }}
-              className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white transition-all hover:bg-primary-dark"
-            >
-              {showLineForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-              {showLineForm ? "Cancel" : "Add Product Line"}
-            </button>
+            <>
+              <button
+                onClick={() => { resetProductForm(); setSelectedLine(null); setView("items"); setShowProductForm(true) }}
+                className="flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium text-secondary-text hover:bg-page transition-colors"
+              >
+                <Plus className="h-4 w-4" />
+                Add Item
+              </button>
+              <button
+                onClick={() => { resetLineForm(); setShowLineForm(!showLineForm) }}
+                className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white transition-all hover:bg-primary-dark"
+              >
+                {showLineForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                {showLineForm ? "Cancel" : "Add Product Line"}
+              </button>
+            </>
           ) : (
             <button
               onClick={() => { resetProductForm(); setShowProductForm(!showProductForm) }}
@@ -666,16 +689,37 @@ export default function InventoryPage() {
                 </div>
               )
             })}
+            {standaloneProducts.length > 0 && (
+              <div
+                onClick={() => { setView("items"); setSelectedLine(null); fetchProducts() }}
+                className="rounded-xl border border-dashed border-border bg-card/50 p-4 transition-all hover:shadow-md hover:border-primary/30 cursor-pointer"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-page">
+                    <Package className="h-6 w-6 text-secondary-text/50" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-primary-text">Standalone Items</p>
+                    <p className="text-[11px] text-secondary-text">Not assigned to any product line</p>
+                    <p className="mt-1 text-xs text-secondary-text">{standaloneProducts.length} items</p>
+                  </div>
+                  <ChevronRight className="h-4 w-4 text-secondary-text shrink-0 mt-1" />
+                </div>
+                <div className="mt-3 flex items-center gap-1">
+                  <span className="text-xs text-primary font-medium">View Items</span>
+                </div>
+              </div>
+            )}
           </div>
         )
-      ) : allProducts.length === 0 && !selectedLine ? (
+      ) : allProducts.filter((p) => !p.productLineId).length === 0 && !selectedLine ? (
         <div className="rounded-xl border border-border bg-card p-12 text-center">
           <Package className="mx-auto h-12 w-12 text-secondary-text/50" />
-          <p className="mt-3 text-sm text-secondary-text">No items yet. Add your first item to get started.</p>
+          <p className="mt-3 text-sm text-secondary-text">No standalone items yet. Add items that don&#39;t belong to any product line.</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {(selectedLine ? selectedLine.products : allProducts).map((product) => (
+          {(selectedLine ? selectedLine.products : allProducts.filter((p) => !p.productLineId)).map((product) => (
             <div key={product.id} className="rounded-xl border border-border bg-card p-4 transition-all hover:shadow-md">
               <div className="flex items-start gap-3">
                 {product.imageUrl || (selectedLine?.imageUrl) ? (
@@ -689,9 +733,9 @@ export default function InventoryPage() {
                   <p className="text-sm font-semibold text-primary-text truncate">{product.name}</p>
                   {product.sku && <p className="text-[11px] text-secondary-text">SKU: {product.sku}</p>}
                   <div className="mt-1 flex items-center gap-2">
-                    <span className="text-sm font-bold text-primary-text">${product.sellablePrice.toFixed(2)}</span>
+                    <span className="text-sm font-bold text-primary-text">{fmt(product.sellablePrice)}</span>
                     {product.costPrice && (
-                      <span className="text-[11px] text-secondary-text">Cost: ${product.costPrice.toFixed(2)}</span>
+                      <span className="text-[11px] text-secondary-text">{"Cost: " + fmt(product.costPrice || 0)}</span>
                     )}
                   </div>
                 </div>

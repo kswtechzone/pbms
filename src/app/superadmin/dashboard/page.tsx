@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { Building2, Users, Scissors, CalendarDays, DollarSign, Clock } from "lucide-react"
+import { useCurrency } from "@/lib/hooks"
 
 interface SAData {
   totalBusinesses: number
@@ -23,6 +24,7 @@ interface SAData {
 export default function SuperAdminDashboardPage() {
   const [data, setData] = useState<SAData | null>(null)
   const [loading, setLoading] = useState(true)
+  const fmt = useCurrency()
 
   useEffect(() => {
     async function fetchData() {
@@ -56,7 +58,7 @@ export default function SuperAdminDashboardPage() {
     { label: "Total Businesses", value: data.totalBusinesses, icon: Building2, color: "text-primary", bg: "bg-primary-bg" },
     { label: "Total Users", value: data.totalUsers, icon: Users, color: "text-info", bg: "bg-info-bg" },
     { label: "Total Bookings", value: data.totalBookings, icon: CalendarDays, color: "text-success", bg: "bg-success-bg" },
-    { label: "Revenue (All)", value: `$${data.totalRevenue.toFixed(0)}`, icon: DollarSign, color: "text-warning", bg: "bg-warning-bg" },
+    { label: "Revenue (All)", value: fmt(data.totalRevenue), icon: DollarSign, color: "text-warning", bg: "bg-warning-bg" },
     { label: "Services", value: data.totalServices, icon: Scissors, color: "text-primary", bg: "bg-primary-bg" },
     { label: "Staff", value: data.totalStaff, icon: Users, color: "text-info", bg: "bg-info-bg" },
     { label: "Pending Bookings", value: data.pendingBookings, icon: Clock, color: "text-warning", bg: "bg-warning-bg" },

@@ -64,19 +64,19 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "No active session to close" }, { status: 409 })
       }
 
-      const methodTotals: Record<string, number> = { cash: 0, card: 0, check: 0, upi: 0, other: 0 }
+      const methodTotals: Record<string, number> = { cash: 0, card: 0, check: 0, upi: 0, credit: 0, other: 0 }
       for (const b of openSession.sales) {
         let method = "cash"
         if (b.notes) {
           const match = b.notes.match(/POS sale - (.+)/)
           if (match) method = match[1].toLowerCase()
         }
-        if (!methodTotals[method]) method = "other"
+        if (!(method in methodTotals)) method = "other"
         methodTotals[method] += b.amount || 0
       }
       for (const s of openSession.productSales) {
         const method = (s.paymentMethod || "cash").toLowerCase()
-        if (!methodTotals[method]) methodTotals["other"] += s.totalPrice
+        if (!(method in methodTotals)) methodTotals["other"] += s.totalPrice
         else methodTotals[method] += s.totalPrice
       }
       methodTotals["cash"] += openSession.openingFloat

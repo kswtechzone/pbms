@@ -1,8 +1,9 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Store, Clock, DollarSign, X, Printer, Check, Pencil } from "lucide-react"
+import { Store, Clock, DollarSign, X, Printer, Check, Pencil, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useCurrency } from "@/lib/hooks"
 
 interface ActiveSession {
   id: string
@@ -40,6 +41,7 @@ interface CloseReportData {
 }
 
 export default function RegisterPage() {
+  const fmt = useCurrency()
   const [register, setRegister] = useState<Register | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -59,6 +61,20 @@ export default function RegisterPage() {
   const [editingName, setEditingName] = useState(false)
   const [nameDraft, setNameDraft] = useState("")
 
+  const [historyDate, setHistoryDate] = useState(() => new Date().toISOString().split("T")[0])
+  const [sessions, setSessions] = useState<Array<{
+    id: string; status: string; openingFloat: number; closingFloat: number | null;
+    actualCash: number | null; expectedCash: number | null; byMethod: Record<string, number>;
+    totalSales: number; totalWithOpening: number; openedAt: string; closedAt: string | null; notes: string | null
+  }>>([])
+  const [sessionsLoading, setSessionsLoading] = useState(false)
+
+  const [editSession, setEditSession] = useState<typeof sessions[0] | null>(null)
+  const [editClosingFloat, setEditClosingFloat] = useState("")
+  const [editActualCash, setEditActualCash] = useState("")
+  const [editNotes, setEditNotes] = useState("")
+  const [editLoading, setEditLoading] = useState(false)
+
   async function fetchRegister() {
     setLoading(true)
     const res = await fetch("/api/admin/registers")
@@ -72,6 +88,47 @@ export default function RegisterPage() {
   useEffect(() => {
     fetchRegister()
   }, [])
+
+  async function fetchSessions(date: string) {
+    if (!register) return
+    setSessionsLoading(true)
+    try {
+      const res = await fetch(`/api/admin/registers/${register.id}/sessions?date=${date}`)
+      const json = await res.json()
+      setSessions(json.data || [])
+    } catch {
+      setSessions([])
+    } finally {
+      setSessionsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (register) fetchSessions(historyDate)
+  }, [register?.id, historyDate])
+
+  async function handleEditSession() {
+    if (!register || !editSession) return
+    setEditLoading(true)
+    try {
+      const res = await fetch(`/api/admin/registers/${register.id}/sessions`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId: editSession.id,
+          closingFloat: editClosingFloat !== "" ? parseFloat(editClosingFloat) : undefined,
+          actualCash: editActualCash !== "" ? parseFloat(editActualCash) : undefined,
+          notes: editNotes,
+        }),
+      })
+      if (res.ok) {
+        setEditSession(null)
+        fetchSessions(historyDate)
+      }
+    } finally {
+      setEditLoading(false)
+    }
+  }
 
   async function saveName() {
     if (!register || !nameDraft.trim()) return
@@ -166,6 +223,19 @@ export default function RegisterPage() {
     if (!closeReportData) return
     const d = closeReportData
     const methods = Object.keys(d.byMethod)
+    const totalActual = Object.values(d.actualByMethod).reduce((s, v) => s + v, 0)
+    const totalDiff = totalActual - d.totalExpected
+    const methodRows = methods.map((method) => {
+      const expected = d.byMethod[method] || 0
+      const actual = d.actualByMethod[method] || 0
+      const diff = actual - expected
+      return `<tr>
+        <td style="text-transform:capitalize;font-weight:600">${method}</td>
+        <td class="text-right">${fmt(expected)}</td>
+        <td class="text-right">${fmt(actual)}</td>
+        <td class="text-right ${diff >= 0 ? "positive" : "negative"}">${diff >= 0 ? "+" : ""}${fmt(diff)}</td>
+      </tr>`
+    }).join("")
     const w = window.open("", "_blank")
     if (!w) return
     w.document.write(`<html><head><title>Daily Report - ${d.registerName}</title><style>
@@ -187,8 +257,8 @@ export default function RegisterPage() {
       <p class="subtitle">Shift: ${new Date(d.openedAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })} &rarr; ${new Date(d.closedAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}</p>
 
       <div class="summary-grid">
-        <div class="summary-box"><div class="label">Opening Float</div><div class="value">$${d.openingFloat.toFixed(2)}</div></div>
-        <div class="summary-box"><div class="label">Expected Total</div><div class="value">$${d.totalExpected.toFixed(2)}</div></div>
+        <div class="summary-box"><div class="label">Opening Float</div><div class="value">${fmt(d.openingFloat)}</div></div>
+        <div class="summary-box"><div class="label">Expected Total</div><div class="value">${fmt(d.totalExpected)}</div></div>
         <div class="summary-box"><div class="label">Date</div><div class="value" style="font-size:13px">${new Date(d.date + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</div></div>
       </div>
 
@@ -196,24 +266,14 @@ export default function RegisterPage() {
       <table>
         <thead><tr><th>Method</th><th class="text-right">Expected</th><th class="text-right">Actual</th><th class="text-right">Difference</th></tr></thead>
         <tbody>
-          ${methods.map((method) => {
-            const expected = d.byMethod[method] || 0
-            const actual = d.actualByMethod[method] || 0
-            const diff = actual - expected
-            return `<tr>
-              <td style="text-transform:capitalize;font-weight:600">${method}</td>
-              <td class="text-right">$${expected.toFixed(2)}</td>
-              <td class="text-right">$${actual.toFixed(2)}</td>
-              <td class="text-right ${diff >= 0 ? "positive" : "negative"}">${diff >= 0 ? "+" : ""}$${diff.toFixed(2)}</td>
-            </tr>`
-          }).join("")}
+          ${methodRows}
         </tbody>
         <tfoot>
           <tr style="font-weight:700;border-top:2px solid #333">
             <td>Total</td>
-            <td class="text-right">$${d.totalExpected.toFixed(2)}</td>
-            <td class="text-right">$${Object.values(d.actualByMethod).reduce((s, v) => s + v, 0).toFixed(2)}</td>
-            <td class="text-right">${(Object.values(d.actualByMethod).reduce((s, v) => s + v, 0) - d.totalExpected) >= 0 ? "+" : ""}$${(Object.values(d.actualByMethod).reduce((s, v) => s + v, 0) - d.totalExpected).toFixed(2)}</td>
+            <td class="text-right">${fmt(d.totalExpected)}</td>
+            <td class="text-right">${fmt(totalActual)}</td>
+            <td class="text-right">${totalDiff >= 0 ? "+" : ""}${fmt(totalDiff)}</td>
           </tr>
         </tfoot>
       </table>
@@ -334,7 +394,7 @@ export default function RegisterPage() {
                   <DollarSign className="h-3.5 w-3.5" /> Opening Float
                 </div>
                 <p className="mt-1 text-lg font-bold text-primary-text">
-                  ${register.activeSession.openingFloat.toFixed(2)}
+                  {fmt(register.activeSession.openingFloat)}
                 </p>
               </div>
               <div className="rounded-lg border border-border bg-page/50 px-4 py-3">
@@ -378,7 +438,7 @@ export default function RegisterPage() {
                 Enter the opening cash float to start a new shift.
               </p>
               <div>
-                <label className="mb-1 block text-xs font-medium text-secondary-text">Opening Float ($)</label>
+                <label className="mb-1 block text-xs font-medium text-secondary-text">Opening Float</label>
                 <input
                   type="number" step="0.01" min="0" value={openingFloat}
                   onChange={(e) => setOpeningFloat(e.target.value)}
@@ -425,13 +485,13 @@ export default function RegisterPage() {
                   {Object.entries(closeSummary.byMethod).map(([method, expected]) => (
                     <div key={method} className="flex items-center justify-between rounded bg-card border border-border px-3 py-2">
                       <span className="text-sm text-secondary-text capitalize">{method}</span>
-                      <span className="text-sm font-bold text-primary-text">${expected.toFixed(2)}</span>
+                      <span className="text-sm font-bold text-primary-text">{fmt(expected)}</span>
                     </div>
                   ))}
                 </div>
                 <div className="mt-2 flex items-center justify-between border-t border-border pt-2">
                   <span className="text-sm font-semibold text-primary-text">Total Expected</span>
-                  <span className="text-sm font-bold text-primary-text">${closeSummary.totalExpected.toFixed(2)}</span>
+                  <span className="text-sm font-bold text-primary-text">{fmt(closeSummary.totalExpected)}</span>
                 </div>
               </div>
 
@@ -459,7 +519,7 @@ export default function RegisterPage() {
                           <span className={cn("text-xs font-medium w-24 text-right",
                             diff === 0 ? "text-success" : diff > 0 ? "text-primary" : "text-danger"
                           )}>
-                            {diff >= 0 ? "+" : ""}{diff.toFixed(2)}
+                            {diff >= 0 ? "+" : ""}{fmt(diff)}
                           </span>
                         )}
                       </div>
@@ -510,11 +570,11 @@ export default function RegisterPage() {
                 </div>
                 <div className="flex justify-between text-xs">
                   <span className="text-secondary-text">Opening Float</span>
-                  <span className="font-medium text-primary-text">${closeReportData.openingFloat.toFixed(2)}</span>
+                  <span className="font-medium text-primary-text">{fmt(closeReportData.openingFloat)}</span>
                 </div>
                 <div className="flex justify-between text-xs">
                   <span className="text-secondary-text">Expected Total</span>
-                  <span className="font-bold text-primary-text">${closeReportData.totalExpected.toFixed(2)}</span>
+                  <span className="font-bold text-primary-text">{fmt(closeReportData.totalExpected)}</span>
                 </div>
               </div>
               {closeReportData.notes && (
@@ -530,6 +590,221 @@ export default function RegisterPage() {
                 className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary/90 transition-colors">
                 <Printer className="h-4 w-4" /> Print Daily Report
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Session History by Date */}
+      <div className="mt-8 rounded-xl border border-border bg-card overflow-hidden">
+        <div className="px-6 py-4 border-b border-border">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <CalendarDays className="h-5 w-5 text-primary" />
+              <h2 className="text-lg font-semibold text-primary-text">Session History</h2>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => { const d = new Date(historyDate); d.setDate(d.getDate() - 1); setHistoryDate(d.toISOString().split("T")[0]) }}
+                className="rounded-lg border border-border p-1.5 text-secondary-text hover:bg-page transition-colors"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <input
+                type="date"
+                value={historyDate}
+                onChange={(e) => setHistoryDate(e.target.value)}
+                className="rounded-lg border border-border bg-page px-3 py-1.5 text-sm text-primary-text focus:border-primary focus:outline-none"
+              />
+              <button
+                onClick={() => { const d = new Date(historyDate); d.setDate(d.getDate() + 1); setHistoryDate(d.toISOString().split("T")[0]) }}
+                className="rounded-lg border border-border p-1.5 text-secondary-text hover:bg-page transition-colors"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+              {historyDate !== new Date().toISOString().split("T")[0] && (
+                <button
+                  onClick={() => setHistoryDate(new Date().toISOString().split("T")[0])}
+                  className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
+                >
+                  Today
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="p-6">
+          {sessionsLoading ? (
+            <div className="space-y-3">
+              {Array.from({ length: 2 }).map((_, i) => (
+                <div key={i} className="h-20 animate-pulse rounded-lg bg-page" />
+              ))}
+            </div>
+          ) : sessions.length === 0 ? (
+            <div className="py-8 text-center">
+              <Clock className="mx-auto h-8 w-8 text-secondary-text/50" />
+              <p className="mt-2 text-sm text-secondary-text">No sessions on {new Date(historyDate + "T00:00:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {sessions.map((s) => (
+                <div key={s.id} className="rounded-lg border border-border bg-page/50 overflow-hidden">
+                  <div className="flex items-center justify-between px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <span className={cn(
+                        "flex h-2.5 w-2.5 rounded-full",
+                        s.status === "open" ? "bg-success" : "bg-muted-text",
+                      )} />
+                      <div>
+                        <p className="text-sm font-medium text-primary-text">
+                          {new Date(s.openedAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}
+                          {s.closedAt && ` → ${new Date(s.closedAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}`}
+                        </p>
+                        <p className="text-[11px] text-muted-text capitalize">{s.status} shift</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-6 text-right">
+                      <div>
+                        <p className="text-[10px] text-muted-text uppercase">Opening</p>
+                        <p className="text-sm font-semibold text-primary-text">{fmt(s.openingFloat)}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-muted-text uppercase">Sales</p>
+                        <p className="text-sm font-semibold text-primary">{fmt(s.totalSales)}</p>
+                      </div>
+                      {s.status === "closed" && (
+                        <>
+                          <div>
+                            <p className="text-[10px] text-muted-text uppercase">Expected</p>
+                            <p className="text-sm font-semibold text-primary-text">{fmt(s.expectedCash || 0)}</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-muted-text uppercase">Actual</p>
+                            <p className={cn("text-sm font-semibold",
+                              (s.actualCash || 0) === (s.expectedCash || 0) ? "text-success" :
+                              (s.actualCash || 0) > (s.expectedCash || 0) ? "text-primary" : "text-danger"
+                            )}>
+                              {fmt(s.actualCash || 0)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-muted-text uppercase">Difference</p>
+                            {(() => {
+                              const diff = (s.actualCash || 0) - (s.expectedCash || 0)
+                              return (
+                                <p className={cn("text-sm font-semibold",
+                                  diff === 0 ? "text-success" : diff > 0 ? "text-primary" : "text-danger"
+                                )}>
+                                  {diff >= 0 ? "+" : ""}{fmt(diff)}
+                                </p>
+                              )
+                            })()}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Payment method breakdown */}
+                  {Object.entries(s.byMethod).filter(([, v]) => v > 0).length > 0 && (
+                    <div className="border-t border-border px-4 py-2.5 bg-card/50">
+                      <div className="flex flex-wrap gap-3">
+                        {Object.entries(s.byMethod).filter(([, v]) => v > 0).map(([method, amount]) => (
+                          <span key={method} className="inline-flex items-center gap-1 rounded-full bg-page px-2.5 py-0.5 text-[11px] font-medium text-secondary-text capitalize">
+                            {method}: {fmt(amount)}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {s.notes && (
+                    <div className="border-t border-border px-4 py-2 bg-card/30">
+                      <p className="text-[11px] text-muted-text">{s.notes}</p>
+                    </div>
+                  )}
+                  <div className="border-t border-border px-4 py-2 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditSession(s)
+                        setEditClosingFloat(String(s.closingFloat || ""))
+                        setEditActualCash(String(s.actualCash || ""))
+                        setEditNotes(s.notes || "")
+                      }}
+                      className="flex items-center gap-1.5 text-xs text-muted-text hover:text-primary-text transition-colors"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      Edit
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Edit Session Modal */}
+      {editSession && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-xl border border-border bg-card p-5 shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-semibold text-primary-text">Edit Session</h3>
+              <button type="button" onClick={() => setEditSession(null)} className="text-muted-text hover:text-primary-text">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-medium text-secondary-text mb-1 block">Closing Float</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={editClosingFloat}
+                  onChange={(e) => setEditClosingFloat(e.target.value)}
+                  placeholder={String(editSession.openingFloat)}
+                  className="w-full rounded-lg border border-border bg-page px-3 py-2 text-sm text-primary-text"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-secondary-text mb-1 block">Actual Cash</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={editActualCash}
+                  onChange={(e) => setEditActualCash(e.target.value)}
+                  placeholder={String(editSession.expectedCash || 0)}
+                  className="w-full rounded-lg border border-border bg-page px-3 py-2 text-sm text-primary-text"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-secondary-text mb-1 block">Notes</label>
+                <input
+                  type="text"
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  placeholder="Optional notes"
+                  className="w-full rounded-lg border border-border bg-page px-3 py-2 text-sm text-primary-text"
+                />
+              </div>
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditSession(null)}
+                  className="flex-1 rounded-lg border border-border px-3 py-2 text-xs font-medium text-secondary-text hover:bg-page transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleEditSession}
+                  disabled={editLoading}
+                  className="flex-1 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-white hover:bg-primary-hover transition-colors disabled:opacity-50"
+                >
+                  {editLoading ? "Saving..." : "Save"}
+                </button>
+              </div>
             </div>
           </div>
         </div>

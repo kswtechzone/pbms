@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react"
 import {
   Search, Users, Phone, Mail, Calendar, DollarSign, ShoppingBag,
-  Scissors, Package, X, Eye, Tag,
+  Scissors, Package, X, Eye, Tag, Wallet, ArrowUpCircle, ArrowDownCircle, History,
 } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { cn, formatCurrency } from "@/lib/utils"
+import Link from "next/link"
 
 interface Customer {
   id: string
@@ -14,6 +15,8 @@ interface Customer {
   phone: string | null
   notes: string | null
   totalVisits: number
+  creditBalance: number
+  creditLimit: number
   createdAt: string
   totalSpent: number
   totalDiscount: number
@@ -38,6 +41,14 @@ interface HistoryItem {
   date: string
 }
 
+interface CreditTransaction {
+  id: string
+  amount: number
+  type: string
+  description: string | null
+  createdAt: string
+}
+
 interface CustomerDetail extends Customer {
   history: HistoryItem[]
 }
@@ -49,16 +60,32 @@ export default function CustomersPage() {
   const [productFilter, setProductFilter] = useState("")
   const [detailModal, setDetailModal] = useState<CustomerDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
+  const [currency, setCurrency] = useState("USD")
 
   useEffect(() => {
-    setLoading(true)
+    const stored = sessionStorage.getItem("kswms_business_currency")
+    if (stored && stored !== "USD") setCurrency(stored)
+  }, [])
+
+  // Credit management state
+  const [creditModal, setCreditModal] = useState<Customer | null>(null)
+  const [creditAction, setCreditAction] = useState<"topup" | "deduct" | "limit">("topup")
+  const [creditAmount, setCreditAmount] = useState("")
+  const [creditDescription, setCreditDescription] = useState("")
+  const [creditLoading, setCreditLoading] = useState(false)
+  const [creditTransactions, setCreditTransactions] = useState<CreditTransaction[]>([])
+  const [showTransactions, setShowTransactions] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
     const params = new URLSearchParams()
     if (search) params.set("search", search)
     if (productFilter) params.set("product", productFilter)
     fetch(`/api/admin/customers?${params}`)
       .then((r) => r.json())
-      .then((d) => { setCustomers(d.data || []); setLoading(false) })
-      .catch(() => setLoading(false))
+      .then((d) => { if (!cancelled) { setCustomers(d.data || []); setLoading(false) } })
+      .catch(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
   }, [search, productFilter])
 
   async function openDetail(customer: Customer) {
@@ -72,32 +99,101 @@ export default function CustomersPage() {
     setDetailLoading(false)
   }
 
+  async function openCreditModal(customer: Customer) {
+    setCreditModal(customer)
+    setCreditAction("topup")
+    setCreditAmount("")
+    setCreditDescription("")
+    setShowTransactions(false)
+    setCreditTransactions([])
+  }
+
+  async function loadCreditTransactions(customerId: string) {
+    try {
+      const res = await fetch(`/api/admin/customers/credits?customerId=${customerId}`)
+      const json = await res.json()
+      if (json.data) {
+        setCreditTransactions(json.data.transactions || [])
+        setShowTransactions(true)
+      }
+    } catch {
+      setCreditTransactions([])
+    }
+  }
+
+  async function handleCreditSubmit() {
+    if (!creditModal || !creditAmount) return
+    setCreditLoading(true)
+    try {
+      if (creditAction === "limit") {
+        const res = await fetch("/api/admin/customers/credits", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ customerId: creditModal.id, creditLimit: Number(creditAmount) }),
+        })
+        if (res.ok) {
+          setCustomers((prev) => prev.map((c) => c.id === creditModal.id ? { ...c, creditLimit: Number(creditAmount) } : c))
+          setCreditModal({ ...creditModal, creditLimit: Number(creditAmount) })
+        }
+      } else {
+        const res = await fetch("/api/admin/customers/credits", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            customerId: creditModal.id,
+            amount: Number(creditAmount),
+            type: creditAction,
+            description: creditDescription || undefined,
+          }),
+        })
+        if (res.ok) {
+          const { data } = await res.json()
+          setCustomers((prev) => prev.map((c) => c.id === creditModal.id ? { ...c, creditBalance: data.creditBalance } : c))
+          setCreditModal({ ...creditModal, creditBalance: data.creditBalance })
+          setCreditAmount("")
+          setCreditDescription("")
+        }
+      }
+    } catch {
+      // ignore
+    } finally {
+      setCreditLoading(false)
+    }
+  }
+
   const totalRevenue = customers.reduce((s, c) => s + c.totalSpent, 0)
   const avgSpend = customers.length > 0 ? totalRevenue / customers.length : 0
+  const totalCreditOutstanding = customers.reduce((s, c) => s + c.creditBalance, 0)
 
   return (
     <div className="p-8">
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-primary-text">Customers</h1>
-        <p className="text-sm text-secondary-text">View customer directory, purchase history and product movement</p>
+        <p className="text-sm text-secondary-text">View customer directory, purchase history and credit balances</p>
       </div>
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-4">
+      <div className="mb-6 grid gap-4 sm:grid-cols-5">
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-xs text-secondary-text">Total Customers</p>
           <p className="mt-1 text-2xl font-bold text-primary-text">{customers.length}</p>
         </div>
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-xs text-secondary-text">Total Revenue</p>
-          <p className="mt-1 text-2xl font-bold text-primary-text">${totalRevenue.toFixed(2)}</p>
+          <p className="mt-1 text-2xl font-bold text-primary-text">{formatCurrency(totalRevenue, currency)}</p>
         </div>
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-xs text-secondary-text">Avg. Spend</p>
-          <p className="mt-1 text-2xl font-bold text-primary-text">${avgSpend.toFixed(2)}</p>
+          <p className="mt-1 text-2xl font-bold text-primary-text">{formatCurrency(avgSpend, currency)}</p>
         </div>
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-xs text-secondary-text">Repeat Customers</p>
           <p className="mt-1 text-2xl font-bold text-primary-text">{customers.filter((c) => c.totalSpent > 0).length}</p>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <p className="text-xs text-secondary-text">Credit Outstanding</p>
+          <p className={cn("mt-1 text-2xl font-bold", totalCreditOutstanding > 0 ? "text-warning" : "text-success")}>
+            {formatCurrency(totalCreditOutstanding, currency)}
+          </p>
         </div>
       </div>
 
@@ -146,7 +242,7 @@ export default function CustomersPage() {
                   <th className="px-4 py-3 text-center text-xs font-medium text-secondary-text">Services</th>
                   <th className="px-4 py-3 text-center text-xs font-medium text-secondary-text">Products</th>
                   <th className="px-4 py-3 text-right text-xs font-medium text-secondary-text">Total Spent</th>
-                  <th className="px-4 py-3 text-right text-xs font-medium text-secondary-text">Discount</th>
+                  <th className="px-4 py-3 text-right text-xs font-medium text-secondary-text">Credit Balance</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-secondary-text">Last Visit</th>
                   <th className="px-4 py-3 text-right text-xs font-medium text-secondary-text">Actions</th>
                 </tr>
@@ -194,13 +290,15 @@ export default function CustomersPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right font-medium text-primary-text">
-                      ${customer.totalSpent.toFixed(2)}
+                      {formatCurrency(customer.totalSpent, currency)}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      {customer.totalDiscount > 0 ? (
-                        <span className="text-emerald-400 text-xs">-${customer.totalDiscount.toFixed(2)}</span>
+                      {customer.creditBalance > 0 ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-0.5 text-xs font-semibold text-warning">
+                          <Wallet className="h-2.5 w-2.5" /> {formatCurrency(customer.creditBalance, currency)}
+                        </span>
                       ) : (
-                        <span className="text-muted-text">—</span>
+                        <span className="text-xs text-muted-text">—</span>
                       )}
                     </td>
                     <td className="px-4 py-3 text-xs text-secondary-text whitespace-nowrap">
@@ -214,13 +312,21 @@ export default function CustomersPage() {
                       )}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <button
-                        onClick={() => openDetail(customer)}
-                        disabled={detailLoading}
-                        className="rounded border border-border px-2 py-1 text-xs text-secondary-text hover:bg-page transition-colors"
-                      >
-                        <Eye className="h-3 w-3 inline mr-1" /> View
-                      </button>
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          onClick={() => openCreditModal(customer)}
+                          className="rounded border border-border px-2 py-1 text-xs text-secondary-text hover:bg-page transition-colors"
+                          title="Manage Credit"
+                        >
+                          <Wallet className="h-3 w-3" />
+                        </button>
+                        <Link
+                          href={`/admin/customers/${customer.id}`}
+                          className="rounded border border-border px-2 py-1 text-xs text-secondary-text hover:bg-page transition-colors"
+                        >
+                          <Eye className="h-3 w-3 inline mr-1" /> View
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -252,14 +358,14 @@ export default function CustomersPage() {
               </button>
             </div>
 
-            <div className="grid grid-cols-4 gap-3 border-b border-border px-6 py-3">
+            <div className="grid grid-cols-5 gap-3 border-b border-border px-6 py-3">
               <div className="text-center">
                 <p className="text-[10px] text-muted-text uppercase">Total Spent</p>
-                <p className="text-sm font-bold text-primary-text">${detailModal.totalSpent.toFixed(2)}</p>
+                <p className="text-sm font-bold text-primary-text">{formatCurrency(detailModal.totalSpent, currency)}</p>
               </div>
               <div className="text-center">
                 <p className="text-[10px] text-muted-text uppercase">Discounts</p>
-                <p className="text-sm font-bold text-emerald-400">${detailModal.totalDiscount.toFixed(2)}</p>
+                <p className="text-sm font-bold text-emerald-400">{formatCurrency(detailModal.totalDiscount, currency)}</p>
               </div>
               <div className="text-center">
                 <p className="text-[10px] text-muted-text uppercase">Services</p>
@@ -268,6 +374,12 @@ export default function CustomersPage() {
               <div className="text-center">
                 <p className="text-[10px] text-muted-text uppercase">Products</p>
                 <p className="text-sm font-bold text-emerald-400">{detailModal.productCount}</p>
+              </div>
+              <div className="text-center">
+                <p className="text-[10px] text-muted-text uppercase">Credit Balance</p>
+                <p className={cn("text-sm font-bold", detailModal.creditBalance > 0 ? "text-warning" : "text-success")}>
+                  {formatCurrency(detailModal.creditBalance, currency)}
+                </p>
               </div>
             </div>
 
@@ -295,7 +407,7 @@ export default function CustomersPage() {
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <p className="text-xs font-semibold text-primary-text">${(item.totalPrice || item.amount || 0).toFixed(2)}</p>
+                        <p className="text-xs font-semibold text-primary-text">{formatCurrency(item.totalPrice || item.amount || 0, currency)}</p>
                         <p className="text-[10px] text-muted-text">{new Date(item.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p>
                       </div>
                       <span className={cn(
@@ -308,6 +420,138 @@ export default function CustomersPage() {
                       </span>
                     </div>
                   ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Credit Management Modal */}
+      {creditModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setCreditModal(null)}>
+          <div className="w-full max-w-md rounded-2xl bg-card shadow-2xl border border-border" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-border px-6 py-4">
+              <div className="flex items-center gap-2">
+                <Wallet className="h-5 w-5 text-primary" />
+                <h3 className="text-lg font-semibold text-primary-text">Credit - {creditModal.name}</h3>
+              </div>
+              <button onClick={() => setCreditModal(null)} className="rounded-lg p-1.5 text-muted-text hover:bg-page hover:text-primary-text transition-colors">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="px-6 py-4">
+              <div className="mb-4 grid grid-cols-2 gap-3">
+                <div className="rounded-lg bg-page p-3 text-center">
+                  <p className="text-[10px] text-muted-text uppercase">Balance</p>
+                  <p className={cn("text-lg font-bold", creditModal.creditBalance > 0 ? "text-warning" : "text-success")}>
+                    {formatCurrency(creditModal.creditBalance, currency)}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-page p-3 text-center">
+                  <p className="text-[10px] text-muted-text uppercase">Limit</p>
+                  <p className="text-lg font-bold text-primary-text">
+                    {formatCurrency(creditModal.creditLimit, currency)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mb-4 flex gap-2">
+                {(["topup", "deduct", "limit"] as const).map((action) => (
+                  <button
+                    key={action}
+                    onClick={() => { setCreditAction(action); setCreditAmount(""); setCreditDescription("") }}
+                    className={cn(
+                      "flex-1 rounded-lg border px-3 py-2 text-xs font-medium transition-all",
+                      creditAction === action
+                        ? "border-primary bg-primary/5 text-primary ring-1 ring-primary"
+                        : "border-border bg-page text-secondary-text hover:bg-card-hover",
+                    )}
+                  >
+                    {action === "topup" && <ArrowUpCircle className="h-3 w-3 inline mr-1" />}
+                    {action === "deduct" && <ArrowDownCircle className="h-3 w-3 inline mr-1" />}
+                    {action === "limit" && <DollarSign className="h-3 w-3 inline mr-1" />}
+                    {action === "topup" ? "Add Credit" : action === "deduct" ? "Deduct" : "Set Limit"}
+                  </button>
+                ))}
+              </div>
+
+              <div className="mb-3">
+                <label className="block text-xs font-medium text-secondary-text mb-1">
+                  {creditAction === "limit" ? "Credit Limit" : "Amount"}
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={creditAmount}
+                  onChange={(e) => setCreditAmount(e.target.value)}
+                  placeholder="0.00"
+                  className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-primary-text focus:border-primary focus:outline-none"
+                />
+              </div>
+
+              {creditAction !== "limit" && (
+                <div className="mb-4">
+                  <label className="block text-xs font-medium text-secondary-text mb-1">Description (optional)</label>
+                  <input
+                    type="text"
+                    value={creditDescription}
+                    onChange={(e) => setCreditDescription(e.target.value)}
+                    placeholder="e.g. Cash payment, Advance deposit..."
+                    className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-primary-text focus:border-primary focus:outline-none"
+                  />
+                </div>
+              )}
+
+              <button
+                onClick={handleCreditSubmit}
+                disabled={creditLoading || !creditAmount || Number(creditAmount) <= 0}
+                className="w-full rounded-lg bg-primary py-2.5 text-sm font-semibold text-white transition-all hover:bg-primary-dark disabled:opacity-50"
+              >
+                {creditLoading ? "Processing..." : creditAction === "limit" ? "Set Credit Limit" : creditAction === "topup" ? "Add Credit" : "Deduct Credit"}
+              </button>
+
+              <button
+                onClick={() => loadCreditTransactions(creditModal.id)}
+                className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-border py-2 text-xs text-secondary-text hover:bg-page transition-colors"
+              >
+                <History className="h-3 w-3" />
+                {showTransactions ? "Hide" : "View"} Transaction History
+              </button>
+
+              {showTransactions && (
+                <div className="mt-3 max-h-48 overflow-y-auto rounded-lg border border-border bg-page">
+                  {creditTransactions.length === 0 ? (
+                    <p className="p-3 text-center text-xs text-muted-text">No transactions yet</p>
+                  ) : (
+                    creditTransactions.map((tx) => (
+                      <div key={tx.id} className="flex items-center justify-between border-b border-border-light px-3 py-2 last:border-0">
+                        <div className="flex items-center gap-2">
+                          {tx.type === "topup" ? (
+                            <ArrowUpCircle className="h-3.5 w-3.5 text-success" />
+                          ) : (
+                            <ArrowDownCircle className="h-3.5 w-3.5 text-danger" />
+                          )}
+                          <div>
+                            <p className="text-xs font-medium text-primary-text">
+                              {tx.type === "topup" ? "Credit Added" : tx.type === "deduct" ? "Credit Used" : tx.type === "payment" ? "Payment" : "Adjusted"}
+                            </p>
+                            {tx.description && <p className="text-[10px] text-muted-text">{tx.description}</p>}
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <p className={cn("text-xs font-semibold", tx.type === "topup" ? "text-success" : "text-danger")}>
+                            {tx.type === "topup" ? "+" : "-"}{formatCurrency(tx.amount, currency)}
+                          </p>
+                          <p className="text-[10px] text-muted-text">
+                            {new Date(tx.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                          </p>
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
               )}
             </div>

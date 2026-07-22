@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { ChevronLeft, ChevronRight, X, Clock, RotateCcw, Pause } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useCurrency } from "@/lib/hooks"
 
 interface Booking {
   id: string
@@ -27,6 +28,7 @@ const statusColor: Record<string, { bg: string; text: string; border: string }> 
 }
 
 export default function BookingsPage() {
+  const fmt = useCurrency()
   const [bookings, setBookings] = useState<Booking[]>([])
   const [loading, setLoading] = useState(true)
   const [currentDate, setCurrentDate] = useState(new Date())
@@ -344,7 +346,7 @@ export default function BookingsPage() {
               </div>
               <div className="flex justify-between">
                 <span className="text-secondary-text">Amount</span>
-                <span className="text-primary-text">${selectedBooking.amount?.toFixed(2) || "0.00"}</span>
+                <span className="text-primary-text">{fmt(selectedBooking.amount || 0)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-secondary-text">Status</span>

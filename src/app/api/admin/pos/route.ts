@@ -32,6 +32,7 @@ export async function POST(request: NextRequest) {
       customerName,
       customerEmail,
       customerPhone,
+      customerId,
       paymentMethod,
       appointmentTime,
       couponCode,
@@ -63,7 +64,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Resolve register and session
-    let resolvedRegisterId: string | null = registerId || null
+    const resolvedRegisterId: string | null = registerId || null
     let resolvedSessionId: string | null = null
     let resolvedRegisterName: string | null = registerName || null
 
@@ -84,6 +85,39 @@ export async function POST(request: NextRequest) {
 
     const result = await prisma.$transaction(async (tx) => {
       const posSessionId = crypto.randomUUID()
+      const totalAmount = totalSubtotal - discountAmount
+
+      // Handle credit payment - deduct from customer balance (allows negative)
+      if (paymentMethod === "credit") {
+        const customer = customerId
+          ? await tx.customer.findFirst({ where: { id: customerId, businessId: session.businessId } })
+          : await tx.customer.findFirst({
+              where: {
+                businessId: session.businessId,
+                OR: [
+                  { name: customerName },
+                  ...(customerEmail ? [{ email: customerEmail }] : []),
+                ],
+              },
+            })
+        if (!customer) {
+          throw new Error("Customer not found for credit payment")
+        }
+        await tx.customer.update({
+          where: { id: customer.id },
+          data: { creditBalance: { decrement: totalAmount } },
+        })
+        await tx.creditTransaction.create({
+          data: {
+            businessId: session.businessId,
+            customerId: customer.id,
+            amount: totalAmount,
+            type: "deduct",
+            description: `POS purchase - credit payment`,
+          },
+        })
+      }
+
       const bookings = []
       for (const item of serviceItems) {
         const service = await tx.service.findFirst({

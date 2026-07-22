@@ -3,6 +3,7 @@
 import { useEffect, useState, Fragment } from "react"
 import { Search, Package, Users, TrendingUp, ChevronDown, ChevronRight, X, Calendar } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useCurrency } from "@/lib/hooks"
 
 interface ProductSummary {
   productName: string
@@ -34,6 +35,7 @@ interface Transaction {
 }
 
 export default function ProductMovementPage() {
+  const fmt = useCurrency()
   const [summary, setSummary] = useState<ProductSummary[]>([])
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [loading, setLoading] = useState(true)
@@ -79,7 +81,7 @@ export default function ProductMovementPage() {
         </div>
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-xs text-secondary-text">Total Revenue</p>
-          <p className="mt-1 text-2xl font-bold text-primary-text">${totalRevenue.toFixed(2)}</p>
+          <p className="mt-1 text-2xl font-bold text-primary-text">{fmt(totalRevenue)}</p>
         </div>
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-xs text-secondary-text">Unique Customers</p>
@@ -219,7 +221,7 @@ export default function ProductMovementPage() {
                           <Users className="h-2.5 w-2.5" /> {item.uniqueCustomers}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right font-medium text-primary-text">${item.totalRevenue.toFixed(2)}</td>
+                      <td className="px-4 py-3 text-right font-medium text-primary-text">{fmt(item.totalRevenue)}</td>
                       <td className="px-4 py-3 text-right">
                         <button
                           onClick={() => setExpandedProduct(expandedProduct === item.productName ? null : item.productName)}
@@ -239,7 +241,7 @@ export default function ProductMovementPage() {
                                 <span className="text-primary-text">{c.name}</span>
                                 <div className="flex items-center gap-4">
                                   <span className="text-secondary-text">Qty: {c.quantity}</span>
-                                  <span className="font-medium text-primary-text">${c.totalSpent.toFixed(2)}</span>
+                                  <span className="font-medium text-primary-text">{fmt(c.totalSpent)}</span>
                                   <span className="text-muted-text">{new Date(c.lastPurchase).toLocaleDateString()}</span>
                                 </div>
                               </div>
@@ -286,8 +288,8 @@ export default function ProductMovementPage() {
                   </td>
                   <td className="px-4 py-3 text-sm text-primary-text">{t.customerName}</td>
                   <td className="px-4 py-3 text-center text-xs text-secondary-text">{t.quantity}</td>
-                  <td className="px-4 py-3 text-right text-xs text-secondary-text">${t.unitPrice.toFixed(2)}</td>
-                  <td className="px-4 py-3 text-right font-medium text-primary-text">${t.totalPrice.toFixed(2)}</td>
+                  <td className="px-4 py-3 text-right text-xs text-secondary-text">{fmt(t.unitPrice)}</td>
+                  <td className="px-4 py-3 text-right font-medium text-primary-text">{fmt(t.totalPrice)}</td>
                   <td className="px-4 py-3 text-xs text-secondary-text">{t.staff || "—"}</td>
                   <td className="px-4 py-3">
                     <span className={cn(

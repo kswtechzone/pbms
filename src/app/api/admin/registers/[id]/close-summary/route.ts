@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { getSession } from "@/lib/auth"
 import { getPermissions } from "@/lib/permissions"
 
-const PAYMENT_METHODS = ["cash", "card", "check", "upi", "other"]
+const PAYMENT_METHODS = ["cash", "card", "check", "upi", "credit", "other"]
 
 export async function GET(
   _request: NextRequest,
@@ -44,13 +44,13 @@ export async function GET(
       const match = b.notes.match(/POS sale - (.+)/)
       if (match) method = match[1].toLowerCase()
     }
-    if (!byMethod[method]) method = "other"
+    if (!(method in byMethod)) method = "other"
     byMethod[method] += b.amount || 0
   }
 
   for (const s of openSession.productSales) {
     const method = (s.paymentMethod || "cash").toLowerCase()
-    if (!byMethod[method]) byMethod["other"] += s.totalPrice
+    if (!(method in byMethod)) byMethod["other"] += s.totalPrice
     else byMethod[method] += s.totalPrice
   }
 
